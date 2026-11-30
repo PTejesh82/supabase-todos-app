@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Supabase Todos</title>
+  <style>
+    :root { --bg:#f6f7f9; --card:#fff; --text:#1c1f24; --muted:#6b7280; --accent:#3ecf8e; --danger:#e5484d; --border:#e5e7eb; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#111315; --card:#1b1e21; --text:#e8eaed; --muted:#9aa0a6; --border:#2c3035; }
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
+    main { max-width: 520px; margin: 48px auto; padding: 0 16px; }
+    h1 { font-size: 1.5rem; margin: 0 0 4px; }
+    p.sub { color: var(--muted); margin: 0 0 20px; font-size: .9rem; }
+    form { display:flex; gap:8px; margin-bottom:16px; }
+    input[type=text] { flex:1; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--text); font-size:1rem; }
+    button { border:0; border-radius:8px; padding:10px 14px; cursor:pointer; font-size:.95rem; }
+    button.add { background:var(--accent); color:#06281a; font-weight:600; }
+    ul { list-style:none; padding:0; margin:0; background:var(--card); border:1px solid var(--border); border-radius:10px; }
+    li { display:flex; align-items:center; gap:10px; padding:12px 14px; border-bottom:1px solid var(--border); }
+    li:last-child { border-bottom:0; }
+    li span { flex:1; word-break: break-word; }
+    li.done span { text-decoration: line-through; color: var(--muted); }
+    li button { background:transparent; color:var(--danger); padding:4px 8px; }
+    .empty, .error { padding:14px; color:var(--muted); }
+    .error { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Todos</h1>
+    <p class="sub">UI → Supabase Edge Function (API) → Supabase Postgres (DB)</p>
+
+    <form id="add-form">
+      <input id="title" type="text" placeholder="What needs doing?" maxlength="200" required />
+      <button class="add" type="submit">Add</button>
+    </form>
+
+    <div id="status"></div>
+    <ul id="list"></ul>
+  </main>
+
+  <script src="config.js"></script>
+  <script>
+    const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = window.APP_CONFIG;
+    const API = `${SUPABASE_URL}/functions/v1/todos`;
+    const listEl = document.getElementById("list");
+    const statusEl = document.getElementById("status");
+
+    async function call(path = "", options = {}) {
+      const res = await fetch(API + path, {
+        ...options,
+        headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || body.message || `HTTP ${res.status}`);
+      }
+      return res.status === 204 ? null : res.json();
+    }
+
+    function showError(err) {
+      statusEl.innerHTML = "";
+      const div = document.createElement("div");
+      div.className = "error";
+      div.textContent = "Error: " + err.message;
+      statusEl.appendChild(div);
+    }
+
+    function render(todos) {
+      statusEl.innerHTML = "";
+      listEl.innerHTML = "";
+      if (!todos.length) {
+        statusEl.innerHTML = '<div class="empty">No todos yet.</div>';
+        return;
+      }
+      for (const t of todos) {
+        const li = document.createElement("li");
+        if (t.done) li.className = "done";
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = t.done;
+        cb.onchange = () => call(`/${t.id}`, { method: "PATCH", body: JSON.stringify({ done: cb.checked }) })
+          .then(load).catch(showError);
+
+        const span = document.createElement("span");
+        span.textContent = t.title; // textContent avoids HTML injection
+
+        const del = document.createElement("button");
+        del.textContent = "Delete";
+        del.onclick = () => call(`/${t.id}`, { method: "DELETE" }).then(load).catch(showError);
+
+        li.append(cb, span, del);
+        listEl.appendChild(li);
+      }
+    }
+
+    const load = () => call().then(render).catch(showError);
+
+    document.getElementById("add-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("title");
+      try {
+        await call("", { method: "POST", body: JSON.stringify({ title: input.value }) });
+        input.value = "";
+        load();
+      } catch (err) { showError(err); }
+    };
+
+    load();
+  </script>
+</body>
+</html>
