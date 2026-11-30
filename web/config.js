@@ -1,7 +1,10 @@
-// Fill these in after deploying (Supabase Dashboard -> Project Settings -> API Keys).
-// For the local stack (`npx supabase start`), use the values it prints.
+// Supabase project the UI talks to. The publishable key is safe to expose in a browser.
+// NEVER put the secret / service_role key here.
+//
+// For the local stack (`npx supabase start`) use instead:
+//   SUPABASE_URL: "http://127.0.0.1:55321"
+//   SUPABASE_PUBLISHABLE_KEY: value from `npx supabase status`
 window.APP_CONFIG = {
-  SUPABASE_URL: "http://127.0.0.1:55321",
-  // Local default key below; replace with your cloud project's publishable key when deploying.
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH",
+  SUPABASE_URL: "https://ldpdmwnemyotjvevhnqc.supabase.co",
+  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ULwUKQ7lMe4K_gj7Zr9mPA_MqswXF3k",
 };

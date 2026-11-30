@@ -36,7 +36,7 @@ Studio (DB browser) is at http://127.0.0.1:55323.
    ```bash
    npx supabase login
    npx supabase link --project-ref <project-ref>
-   npx supabase db push                     # creates the todos table
+   npx supabase db push --remote            # creates the todos table (without --remote it targets the LOCAL stack)
    npx supabase functions deploy todos      # deploys the API
    ```
 3. Edit `web/config.js`:
