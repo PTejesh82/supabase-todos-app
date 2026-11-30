@@ -19,13 +19,13 @@ npx supabase functions serve       # serves the Edge Function (keep running)
 ```
 
 Copy the **publishable key** printed by `supabase start` into `web/config.js`
-(`SUPABASE_URL` stays `http://127.0.0.1:54321`), then serve the UI:
+(`SUPABASE_URL` stays `http://127.0.0.1:55321`), then serve the UI:
 
 ```bash
 npx serve web                      # open the URL it prints
 ```
 
-Studio (DB browser) is at http://127.0.0.1:54323.
+Studio (DB browser) is at http://127.0.0.1:55323.
 
 ## Option 2 — Publish to Supabase cloud
 

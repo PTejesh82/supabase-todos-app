@@ -75,7 +75,7 @@ export default {
 
     let res: Response;
     try {
-      res = await api.fetch(req);
+      res = await api(req);
     } catch (err) {
       res = json({ error: String(err) }, 500);
     }
