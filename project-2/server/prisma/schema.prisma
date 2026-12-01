@@ -1,0 +1,55 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Region {
+  NORTH
+  SOUTH
+  EAST
+  WEST
+}
+
+enum OrderStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+model Category {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  products Product[]
+}
+
+model Product {
+  id         Int      @id @default(autoincrement())
+  name       String   @unique
+  price      Decimal  @db.Decimal(10, 2)
+  categoryId Int
+  category   Category @relation(fields: [categoryId], references: [id])
+  orders     Order[]
+  createdAt  DateTime @default(now())
+
+  @@index([categoryId])
+}
+
+model Order {
+  id        Int         @id @default(autoincrement())
+  productId Int
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int
+  unitPrice Decimal     @db.Decimal(10, 2)
+  total     Decimal     @db.Decimal(12, 2)
+  region    Region
+  status    OrderStatus @default(COMPLETED)
+  orderedAt DateTime    @default(now())
+
+  @@index([orderedAt])
+  @@index([productId])
+}

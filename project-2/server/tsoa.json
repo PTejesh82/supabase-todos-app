@@ -1,0 +1,16 @@
+{
+  "entryFile": "src/app.ts",
+  "noImplicitAdditionalProperties": "throw-on-extras",
+  "controllerPathGlobs": ["src/controllers/**/*Controller.ts"],
+  "spec": {
+    "outputDirectory": "src/generated",
+    "specVersion": 3,
+    "basePath": "/api",
+    "name": "Sales Dashboard API",
+    "description": "API behind the project-2 MUI dashboard"
+  },
+  "routes": {
+    "routesDir": "src/generated",
+    "basePath": "/api"
+  }
+}

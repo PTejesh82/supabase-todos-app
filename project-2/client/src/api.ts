@@ -1,0 +1,64 @@
+// Typed client for the project-2 server API.
+
+const BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+
+export type Region = "NORTH" | "SOUTH" | "EAST" | "WEST";
+export type OrderStatus = "PENDING" | "COMPLETED" | "CANCELLED";
+
+export interface DashboardSummary {
+  totalRevenue: number;
+  totalOrders: number;
+  completedOrders: number;
+  averageOrderValue: number;
+  productCount: number;
+}
+export interface MonthlyRevenue { month: string; revenue: number; orders: number }
+export interface CategorySales { category: string; revenue: number; unitsSold: number }
+export interface RegionSales { region: Region; revenue: number; orders: number }
+export interface TopProduct { productId: number; name: string; category: string; revenue: number; unitsSold: number }
+export interface Product { id: number; name: string; price: number; category: string }
+export interface Order {
+  id: number;
+  productId: number;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+  region: Region;
+  status: OrderStatus;
+  orderedAt: string;
+}
+export interface Paged<T> { items: T[]; total: number }
+export interface CreateOrder { productId: number; quantity: number; region: Region; status?: OrderStatus }
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}/api${path}`, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...init?.headers },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.message ?? `Request failed (${res.status})`);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+export const api = {
+  summary: () => request<DashboardSummary>("/dashboard/summary"),
+  revenueByMonth: (months = 12) => request<MonthlyRevenue[]>(`/dashboard/revenue-by-month?months=${months}`),
+  salesByCategory: () => request<CategorySales[]>("/dashboard/sales-by-category"),
+  salesByRegion: () => request<RegionSales[]>("/dashboard/sales-by-region"),
+  topProducts: (limit = 5) => request<TopProduct[]>(`/dashboard/top-products?limit=${limit}`),
+  products: () => request<Product[]>("/products"),
+  orders: (limit = 8, offset = 0) => request<Paged<Order>>(`/orders?limit=${limit}&offset=${offset}`),
+  createOrder: (body: CreateOrder) => request<Order>("/orders", { method: "POST", body: JSON.stringify(body) }),
+  deleteOrder: (id: number) => request<void>(`/orders/${id}`, { method: "DELETE" }),
+};
+
+export const currency = (n: number) =>
+  n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
+export const monthLabel = (yyyyMm: string) => {
+  const [y, m] = yyyyMm.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short", year: "2-digit" });
+};
