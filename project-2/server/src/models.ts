@@ -72,6 +72,14 @@ export interface CreateOrderRequest {
   status?: OrderStatus;
 }
 
+export interface CurrentUser {
+  id: string;
+  email?: string;
+  role: string;
+  /** app_metadata.role, if one has been assigned (e.g. "admin") */
+  appRole?: string;
+}
+
 export interface HealthStatus {
   status: "ok";
   database: "up" | "down";

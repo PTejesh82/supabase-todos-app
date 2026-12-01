@@ -1,0 +1,147 @@
+import { useState, type FormEvent } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  IconButton,
+  InputAdornment,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  Typography,
+} from "@mui/material";
+import Visibility from "@mui/icons-material/Visibility";
+import VisibilityOff from "@mui/icons-material/VisibilityOff";
+import Insights from "@mui/icons-material/Insights";
+import { supabase } from "../supabase";
+
+type Mode = "signin" | "signup";
+const MIN_PASSWORD = 6;
+
+export default function LoginPage() {
+  const [mode, setMode] = useState<Mode>("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setInfo(null);
+    try {
+      if (mode === "signin") {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        // AuthProvider picks up the new session and the dashboard renders.
+      } else {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: window.location.origin },
+        });
+        if (error) throw error;
+        if (!data.session) {
+          // Email confirmation is on for this project
+          setInfo("Account created. Check your email for a confirmation link, then sign in.");
+          setMode("signin");
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Box
+      sx={{
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
+        bgcolor: "background.default",
+        px: 2,
+      }}
+    >
+      <Card variant="outlined" sx={{ width: "100%", maxWidth: 400 }}>
+        <CardContent sx={{ p: 4 }}>
+          <Stack spacing={1} alignItems="center" sx={{ mb: 2 }}>
+            <Insights color="primary" sx={{ fontSize: 40 }} />
+            <Typography variant="h5" fontWeight={700}>
+              Sales Dashboard
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {mode === "signin" ? "Sign in to continue" : "Create an account"}
+            </Typography>
+          </Stack>
+
+          <Tabs
+            value={mode}
+            onChange={(_, v: Mode) => {
+              setMode(v);
+              setError(null);
+            }}
+            variant="fullWidth"
+            sx={{ mb: 3 }}
+          >
+            <Tab value="signin" label="Sign in" />
+            <Tab value="signup" label="Sign up" />
+          </Tabs>
+
+          <Stack component="form" spacing={2} onSubmit={submit} noValidate>
+            {error && <Alert severity="error">{error}</Alert>}
+            {info && <Alert severity="success">{info}</Alert>}
+            <TextField
+              label="Email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              autoFocus
+            />
+            <TextField
+              label="Password"
+              type={showPassword ? "text" : "password"}
+              autoComplete={mode === "signin" ? "current-password" : "new-password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              helperText={mode === "signup" ? `At least ${MIN_PASSWORD} characters` : undefined}
+              slotProps={{
+                input: {
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        onClick={() => setShowPassword((s) => !s)}
+                        edge="end"
+                      >
+                        {showPassword ? <VisibilityOff /> : <Visibility />}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            />
+            <Button
+              type="submit"
+              variant="contained"
+              size="large"
+              disabled={busy || !email || password.length < (mode === "signup" ? MIN_PASSWORD : 1)}
+            >
+              {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
+            </Button>
+          </Stack>
+        </CardContent>
+      </Card>
+    </Box>
+  );
+}

@@ -7,10 +7,19 @@
     "specVersion": 3,
     "basePath": "/api",
     "name": "Sales Dashboard API",
-    "description": "API behind the project-2 MUI dashboard"
+    "description": "API behind the project-2 MUI dashboard. Protected routes need a Supabase Auth access token.",
+    "securityDefinitions": {
+      "supabase": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Supabase Auth access token (session.access_token)"
+      }
+    }
   },
   "routes": {
     "routesDir": "src/generated",
-    "basePath": "/api"
+    "basePath": "/api",
+    "authenticationModule": "./src/auth.ts"
   }
 }

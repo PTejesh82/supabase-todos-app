@@ -1,4 +1,17 @@
-import { Body, Controller, Delete, Get, Path, Post, Query, Response, Route, SuccessResponse, Tags } from "tsoa";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Path,
+  Post,
+  Query,
+  Response,
+  Route,
+  Security,
+  SuccessResponse,
+  Tags,
+} from "@tsoa/runtime";
 import { prisma } from "../db";
 import { NotFoundError, type ErrorResponse } from "../errors";
 import type { CreateOrderRequest, OrderDto, Paged } from "../models";
@@ -31,6 +44,8 @@ const toDto = (o: OrderRow): OrderDto => ({
 
 @Route("orders")
 @Tags("Orders")
+@Security("supabase")
+@Response<ErrorResponse>(401, "Not signed in")
 export class OrdersController extends Controller {
   /**
    * Most recent orders first.

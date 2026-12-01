@@ -29,17 +29,20 @@
     "cors": "^2.8.6",
     "dotenv": "^16.6.1",
     "express": "^4.22.3",
-    "swagger-ui-express": "^5.0.1",
-    "tsoa": "^6.6.0"
+    "jose": "^5.10.0",
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^4.17.25",
     "@types/node": "^24.19.4",
     "@types/supertest": "^7.2.1",
     "@types/swagger-ui-express": "^4.1.8",
+    "dotenv-cli": "^8.0.0",
     "prisma": "^6.19.3",
     "supertest": "^7.3.2",
+    "tsoa": "^6.6.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"

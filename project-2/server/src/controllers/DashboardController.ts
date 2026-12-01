@@ -1,9 +1,12 @@
-import { Controller, Get, Query, Route, Tags } from "tsoa";
+import { Controller, Get, Query, Response, Route, Security, Tags } from "@tsoa/runtime";
 import * as dashboard from "../services/dashboardService";
+import type { ErrorResponse } from "../errors";
 import type { CategorySales, DashboardSummary, MonthlyRevenue, RegionSales, TopProduct } from "../models";
 
 @Route("dashboard")
 @Tags("Dashboard")
+@Security("supabase")
+@Response<ErrorResponse>(401, "Not signed in")
 export class DashboardController extends Controller {
   /** KPI totals for the dashboard header cards. */
   @Get("summary")

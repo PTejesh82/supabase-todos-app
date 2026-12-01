@@ -1,4 +1,4 @@
-import { Controller, Get, Path, Response, Route, Tags } from "tsoa";
+import { Controller, Get, Path, Response, Route, Security, Tags } from "@tsoa/runtime";
 import { prisma } from "../db";
 import { NotFoundError, type ErrorResponse } from "../errors";
 import type { ProductDto } from "../models";
@@ -14,6 +14,8 @@ const toDto = (p: ProductRow): ProductDto => ({
 
 @Route("products")
 @Tags("Products")
+@Security("supabase")
+@Response<ErrorResponse>(401, "Not signed in")
 export class ProductsController extends Controller {
   /** All products, sorted by name. */
   @Get()

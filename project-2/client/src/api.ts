@@ -1,4 +1,5 @@
 // Typed client for the project-2 server API.
+import { supabase } from "./supabase";
 
 const BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
@@ -32,10 +33,23 @@ export interface Paged<T> { items: T[]; total: number }
 export interface CreateOrder { productId: number; quantity: number; region: Region; status?: OrderStatus }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // getSession() returns the current token, refreshing it first if it has expired.
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+
   const res = await fetch(`${BASE}/api${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init?.headers,
+    },
   });
+  if (res.status === 401) {
+    // Session is no longer valid on the server: drop it so the login page shows.
+    await supabase.auth.signOut();
+    throw new Error("Your session has expired. Please sign in again.");
+  }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.message ?? `Request failed (${res.status})`);

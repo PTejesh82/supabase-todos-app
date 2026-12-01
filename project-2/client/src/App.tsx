@@ -21,7 +21,9 @@ import AttachMoney from "@mui/icons-material/AttachMoney";
 import ShoppingCart from "@mui/icons-material/ShoppingCart";
 import Receipt from "@mui/icons-material/Receipt";
 import Inventory2 from "@mui/icons-material/Inventory2";
+import Logout from "@mui/icons-material/Logout";
 import { api, currency } from "./api";
+import { useAuth } from "./auth/AuthProvider";
 import { useDashboardData } from "./useDashboardData";
 import KpiCard from "./components/KpiCard";
 import ChartCard from "./components/ChartCard";
@@ -36,6 +38,7 @@ import RecentOrdersTable from "./components/RecentOrdersTable";
 import NewOrderDialog from "./components/NewOrderDialog";
 
 export default function App() {
+  const { user, signOut } = useAuth();
   const [months, setMonths] = useState(12);
   const { data, error, loading, reload } = useDashboardData(months);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -66,6 +69,20 @@ export default function App() {
           <Button variant="contained" startIcon={<Add />} onClick={() => setDialogOpen(true)} disabled={!data}>
             New order
           </Button>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            noWrap
+            sx={{ ml: 1, maxWidth: 220, display: { xs: "none", md: "block" } }}
+            title={user?.email}
+          >
+            {user?.email}
+          </Typography>
+          <Tooltip title="Sign out">
+            <IconButton onClick={() => void signOut()} aria-label="Sign out">
+              <Logout />
+            </IconButton>
+          </Tooltip>
         </Toolbar>
         {loading && <LinearProgress sx={{ position: "absolute", bottom: 0, left: 0, right: 0 }} />}
       </AppBar>
