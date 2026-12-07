@@ -75,6 +75,7 @@ export interface CreateOrderRequest {
 export interface CurrentUser {
   id: string;
   email?: string;
+  phone?: string;
   role: string;
   /** app_metadata.role, if one has been assigned (e.g. "admin") */
   appRole?: string;

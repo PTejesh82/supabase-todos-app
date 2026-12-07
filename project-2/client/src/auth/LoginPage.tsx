@@ -11,17 +11,22 @@ import {
   Tab,
   Tabs,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import Insights from "@mui/icons-material/Insights";
 import { supabase } from "../supabase";
+import PhoneLogin from "./PhoneLogin";
 
 type Mode = "signin" | "signup";
+type Method = "email" | "phone";
 const MIN_PASSWORD = 6;
 
 export default function LoginPage() {
+  const [method, setMethod] = useState<Method>("email");
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -78,68 +83,92 @@ export default function LoginPage() {
               Sales Dashboard
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              {mode === "signin" ? "Sign in to continue" : "Create an account"}
+              {method === "phone" ? "Sign in with a code sent to your phone" : mode === "signin" ? "Sign in to continue" : "Create an account"}
             </Typography>
           </Stack>
 
-          <Tabs
-            value={mode}
-            onChange={(_, v: Mode) => {
-              setMode(v);
-              setError(null);
+          <ToggleButtonGroup
+            value={method}
+            exclusive
+            fullWidth
+            size="small"
+            onChange={(_, v: Method | null) => {
+              if (v) {
+                setMethod(v);
+                setError(null);
+                setInfo(null);
+              }
             }}
-            variant="fullWidth"
-            sx={{ mb: 3 }}
+            sx={{ mb: 2 }}
           >
-            <Tab value="signin" label="Sign in" />
-            <Tab value="signup" label="Sign up" />
-          </Tabs>
+            <ToggleButton value="email">Email</ToggleButton>
+            <ToggleButton value="phone">Phone</ToggleButton>
+          </ToggleButtonGroup>
 
-          <Stack component="form" spacing={2} onSubmit={submit} noValidate>
-            {error && <Alert severity="error">{error}</Alert>}
-            {info && <Alert severity="success">{info}</Alert>}
-            <TextField
-              label="Email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoFocus
-            />
-            <TextField
-              label="Password"
-              type={showPassword ? "text" : "password"}
-              autoComplete={mode === "signin" ? "current-password" : "new-password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              helperText={mode === "signup" ? `At least ${MIN_PASSWORD} characters` : undefined}
-              slotProps={{
-                input: {
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <IconButton
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        onClick={() => setShowPassword((s) => !s)}
-                        edge="end"
-                      >
-                        {showPassword ? <VisibilityOff /> : <Visibility />}
-                      </IconButton>
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-            <Button
-              type="submit"
-              variant="contained"
-              size="large"
-              disabled={busy || !email || password.length < (mode === "signup" ? MIN_PASSWORD : 1)}
-            >
-              {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
-            </Button>
-          </Stack>
+          {method === "phone" ? (
+            <PhoneLogin />
+          ) : (
+            <>
+              <Tabs
+                value={mode}
+                onChange={(_, v: Mode) => {
+                  setMode(v);
+                  setError(null);
+                }}
+                variant="fullWidth"
+                sx={{ mb: 3 }}
+              >
+                <Tab value="signin" label="Sign in" />
+                <Tab value="signup" label="Sign up" />
+              </Tabs>
+
+              <Stack component="form" spacing={2} onSubmit={submit} noValidate>
+                {error && <Alert severity="error">{error}</Alert>}
+                {info && <Alert severity="success">{info}</Alert>}
+                <TextField
+                  label="Email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoFocus
+                />
+                <TextField
+                  label="Password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  helperText={mode === "signup" ? `At least ${MIN_PASSWORD} characters` : undefined}
+                  slotProps={{
+                    input: {
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton
+                            aria-label={showPassword ? "Hide password" : "Show password"}
+                            onClick={() => setShowPassword((s) => !s)}
+                            edge="end"
+                          >
+                            {showPassword ? <VisibilityOff /> : <Visibility />}
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
+                />
+                <Button
+                  type="submit"
+                  variant="contained"
+                  size="large"
+                  disabled={busy || !email || password.length < (mode === "signup" ? MIN_PASSWORD : 1)}
+                >
+                  {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
+                </Button>
+              </Stack>
+            </>
+          )}
         </CardContent>
       </Card>
     </Box>

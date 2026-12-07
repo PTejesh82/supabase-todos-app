@@ -39,6 +39,8 @@ import NewOrderDialog from "./components/NewOrderDialog";
 
 export default function App() {
   const { user, signOut } = useAuth();
+  // Phone-only users have no email
+  const userLabel = user?.email || (user?.phone ? `+${user.phone}` : undefined);
   const [months, setMonths] = useState(12);
   const { data, error, loading, reload } = useDashboardData(months);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -74,9 +76,9 @@ export default function App() {
             color="text.secondary"
             noWrap
             sx={{ ml: 1, maxWidth: 220, display: { xs: "none", md: "block" } }}
-            title={user?.email}
+            title={userLabel}
           >
-            {user?.email}
+            {userLabel}
           </Typography>
           <Tooltip title="Sign out">
             <IconButton onClick={() => void signOut()} aria-label="Sign out">

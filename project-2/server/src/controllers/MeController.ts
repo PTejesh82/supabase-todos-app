@@ -11,7 +11,7 @@ export class MeController extends Controller {
   /** The signed-in user, as seen by the API (decoded from the verified token). */
   @Get()
   public async getMe(@Request() req: AuthenticatedRequest): Promise<CurrentUser> {
-    const { id, email, role, appMetadata } = req.user;
-    return { id, email, role, appRole: typeof appMetadata.role === "string" ? appMetadata.role : undefined };
+    const { id, email, phone, role, appMetadata } = req.user;
+    return { id, email, phone, role, appRole: typeof appMetadata.role === "string" ? appMetadata.role : undefined };
   }
 }

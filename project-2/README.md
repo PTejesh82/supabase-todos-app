@@ -75,6 +75,20 @@ Stop everything with `npx supabase stop` (data is kept).
 
 `GET /api/health` is public. Everything else requires a signed-in user.
 
+### Phone (SMS code) sign-in
+
+The login page has an **Email / Phone** switch. Phone sign-in is passwordless:
+`supabase.auth.signInWithOtp({ phone })` texts a 6-digit code, and `verifyOtp({ phone, token, type: "sms" })`
+signs the user in. A new number is signed up automatically. Phone users have no email, so the API's
+`/me` returns `phone` instead (digits only, no `+`).
+
+- **Local:** no SMS is sent. Use the test number `+1 555 555 0100` with code `123456` (`test_otp` in
+  `supabase/config.jsonc`). Twilio is enabled there with placeholder values only because the CLI
+  turns phone login off when no provider is set. Restart the stack after changing the config.
+- **Cloud:** Dashboard → Authentication → Sign In / Providers → **Phone**: enable it and pick an SMS
+  provider (Twilio, MessageBird, Vonage or Textlocal) with your account's credentials. Real SMS costs
+  money per message. In the same screen you can add test numbers with fixed codes for demos.
+
 ## API
 
 | Method | Path | Auth | Description |

@@ -18,6 +18,8 @@ export interface AuthUser {
   /** Supabase user id (auth.users.id) */
   id: string;
   email?: string;
+  /** Phone number (digits, no "+"), set for SMS sign-ins */
+  phone?: string;
   /** Postgres role from the token, normally "authenticated" */
   role: string;
   /** Server-controlled metadata (set via the admin API / SQL), safe to use for authorization */
@@ -44,7 +46,8 @@ export async function verifySupabaseToken(token: string): Promise<AuthUser> {
   if (!payload.sub) throw new Error("Token has no subject");
   return {
     id: payload.sub,
-    email: typeof payload.email === "string" ? payload.email : undefined,
+    email: typeof payload.email === "string" && payload.email ? payload.email : undefined,
+    phone: typeof payload.phone === "string" && payload.phone ? payload.phone : undefined,
     role: String(payload.role ?? ""),
     appMetadata: (payload.app_metadata as Record<string, unknown>) ?? {},
   };
