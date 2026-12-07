@@ -1,0 +1,14 @@
+# Not uploaded by `vercel deploy` (Vercel installs and builds from source)
+node_modules
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+server/src/generated
+supabase/.temp
+supabase/.branches
+
+# Never upload local env files: set env vars in the Vercel dashboard instead
+.env
+**/.env
+**/.env.*
+!**/.env.example

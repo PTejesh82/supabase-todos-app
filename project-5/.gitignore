@@ -1,0 +1,25 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# env files (keep the .example ones)
+.env
+.env.*
+!.env.example
+
+# generated code (recreated by `npm run tsoa` / `prisma generate`)
+server/src/generated/
+
+# Vercel CLI project link
+.vercel/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+supabase/snippets/

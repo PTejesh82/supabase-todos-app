@@ -1,0 +1,13 @@
+{
+  "name": "project-5",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sales dashboard (client + API) deployed as one Vercel project. See vercel.json.",
+  "scripts": {
+    "install:all": "npm ci --prefix server && npm ci --prefix client",
+    "build": "npm run build --prefix server && npm run build --prefix client"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}
