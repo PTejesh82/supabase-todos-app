@@ -109,3 +109,9 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+.app-header {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 32px 0;
+}

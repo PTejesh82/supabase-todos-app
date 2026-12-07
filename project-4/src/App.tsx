@@ -1,151 +1,47 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import './App.css'
-import { supabase } from './supabase-client'
-
-type Task = {
-  id: number
-  title: string
-  description: string
-}
+import TaskManager from './components/TaskManager'
+import Auth from './components/Auth'
+import { useEffect, useState } from 'react'
+import { supabase } from './supabase-client';
 
 function App() {
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
+  const [session, setsession] = useState<any>(null);
 
-  function resetForm() {
-    setTitle('')
-    setDescription('')
+  const fetchSession = async () => {
+    const currentSession = await supabase.auth.getSession();
+    setsession(currentSession.data.session)
   }
-
-  const fetchTasks = async () => {
-    const { error, data } = await supabase.from("tasks").select("*").order("created_at", { ascending: true });
-    if (error) {
-      console.log("fetch error:", error);
-      return;
-    }
-    setTasks(data)
-  }
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-
-    const { error } = await supabase.from("tasks").insert({ title, description }).single();
-    if (error) {
-      console.log("insert error:", error);
-    } else {
-      resetForm()
-      fetchTasks();
-    }
-  }
-
-  async function deleteTask(id: number) {
-    const { error } = await supabase.from("tasks").delete().eq("id", id)
-    if (error) {
-      console.log("delete error:", error);
-    } else {
-      fetchTasks();
-    }
-  }
-
-  // Updates the row in local state as the user types; nothing is saved until Submit.
-  function changeTask(id: number, field: 'title' | 'description', value: string) {
-    setTasks((prev) => prev.map((task) => (task.id === id ? { ...task, [field]: value } : task)))
-  }
-
-  async function submitTask(task: Task) {
-    if (!task.title.trim()) return
-    const { error } = await supabase
-      .from("tasks")
-      .update({ title: task.title.trim(), description: task.description.trim() })
-      .eq("id", task.id)
-    if (error) {
-      console.log("update error:", error);
-    } else {
-      fetchTasks();
-    }
-  }
-
   useEffect(() => {
-    fetchTasks()
+    fetchSession();
+
+    const { data: authListner } = supabase.auth.onAuthStateChange((_event, session) => {
+      setsession(session)
+    });
+    return () => {
+      authListner.subscription.unsubscribe();
+    }
   }, [])
 
+  const logout = async () => {
+    const { error } = await supabase.auth.signOut()
+    if (error) {
+      console.log("logout error:", error);
+      return;
+    }
+    setsession(null)
+  }
   return (
-    <main className="task-manager">
-      <h1>Task Manager</h1>
-
-      <form className="task-form" onSubmit={handleSubmit}>
-        <input
-          type="text"
-          placeholder="Title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          required
-        />
-        <textarea
-          placeholder="Description"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          rows={3}
-        />
-        <div className="form-actions">
-          <button type="submit" className="btn primary">
-            Add Task
-          </button>
-        </div>
-      </form>
-
-      <table className="task-table">
-        <thead>
-          <tr>
-            <th>Title</th>
-            <th>Description</th>
-            <th>Edit</th>
-            <th>Delete</th>
-          </tr>
-        </thead>
-        <tbody>
-          {tasks.length === 0 ? (
-            <tr>
-              <td colSpan={4} className="empty">
-                No tasks yet. Add one above.
-              </td>
-            </tr>
-          ) : (
-            tasks.map((task) => (
-              <tr key={task.id}>
-                <td>
-                  <input
-                    type="text"
-                    className="cell-input"
-                    value={task.title}
-                    onChange={(e) => changeTask(task.id, 'title', e.target.value)}
-                  />
-                </td>
-                <td>
-                  <textarea
-                    className="cell-input"
-                    value={task.description}
-                    onChange={(e) => changeTask(task.id, 'description', e.target.value)}
-                    rows={2}
-                  />
-                </td>
-                <td>
-                  <button type="button" className="btn primary" onClick={() => submitTask(task)}>
-                    Submit
-                  </button>
-                </td>
-                <td>
-                  <button type="button" className="btn danger" onClick={() => deleteTask(task.id)}>
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
-    </main>
+    <>
+      {session ?
+        <>
+          <div className="app-header">
+            <button type="button" className="btn" onClick={logout}>
+              Logout
+            </button>
+          </div>
+          <TaskManager session={session} />
+        </> :
+        <Auth />}
+    </>
   )
 }
 
