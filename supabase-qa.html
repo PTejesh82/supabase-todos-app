@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supabase Q&amp;A Notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a study reference for a developer learning Supabase
+   IDEA a transit timetable: each question is a stop on one line, from "what is it" to "upload"
+   PICTURE the request route: your app, through Supabase's services, past the RLS gate into Postgres
+   COLOUR white, black, signal red for the line and warnings, one grey; night #0e0e0e
+   TYPE Archivo wide 800 display + Archivo text, JetBrains Mono for code
+   LAYOUT title across the top, route diagram full width beneath, stop list, then one reading column with wide tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0e0e);--ink:light-dark(#111111,#f1f1f1);--mute:light-dark(#5c5c5c,#a6a6a6);--rule:light-dark(#dcdcdc,#2c2c2c);--red:light-dark(#e4002b,#ff4b62);--code:light-dark(#f4f4f2,#171717);--tint:light-dark(#fbeef0,#2a1216)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{border-top:10px solid var(--red)}
+h1{font-size:clamp(34px,5.5vw,52px);font-stretch:118%;font-weight:800;line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+.lede{font-size:18px;max-width:62ch;margin:0;color:var(--ink)}
+.lede b{font-weight:700}
+.route{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.1fr);gap:0;margin-top:34px;border-top:3px solid var(--ink)}
+.stop{padding:18px 20px 22px 0;position:relative}
+.stop+.stop{padding-left:22px;border-left:1px solid var(--rule)}
+.stop h3{font-size:20px;font-stretch:112%;font-weight:800;margin:0 0 4px;line-height:1.15}
+.stop p{margin:0;color:var(--mute);font-size:15px}
+.dot{width:18px;height:18px;border-radius:50%;background:var(--bg);border:4px solid var(--ink);position:absolute;top:-11px;left:0}
+.stop+.stop .dot{left:22px}
+.svc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.svc span{border:1px solid var(--rule);padding:8px 10px;font-size:14px;line-height:1.3}
+.svc b{display:block;font-size:15px}
+.gate{margin-top:12px;background:var(--red);color:#fff;padding:10px 12px;font-weight:700;font-size:15px;line-height:1.35}
+.gate small{display:block;font-weight:400;font-size:14px}
+.pg{margin-top:12px;border:3px solid var(--ink);padding:10px 12px;font-weight:800;font-stretch:112%;font-size:18px}
+.pg small{display:block;font-weight:400;font-stretch:100%;font-size:14px;color:var(--mute)}
+nav{border-block:1px solid var(--rule);background:var(--bg);z-index:5}
+nav .scroll{display:flex;gap:4px;padding:8px max(5vw,16px);max-width:1240px;margin:0 auto}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:10px 12px;font-size:15px;border-radius:2px}
+nav a:hover{background:var(--code)}
+nav a span{color:var(--red);font-weight:800;margin-right:6px}
+@media(min-width:900px){nav{position:sticky;top:0}}
+main{max-width:900px;margin:0 auto}
+section{border-top:3px solid var(--ink);padding-top:22px;margin-top:56px}
+section:first-child{margin-top:0}
+h2{font-size:clamp(26px,3.4vw,34px);font-stretch:115%;font-weight:800;line-height:1.1;letter-spacing:-.015em;margin:0 0 16px;text-wrap:balance}
+h2 .n{color:var(--red);margin-right:10px}
+h3{font-size:21px;font-stretch:110%;font-weight:800;line-height:1.2;margin:34px 0 10px}
+h4{font-size:17px;font-weight:700;margin:24px 0 8px}
+p,li{max-width:70ch}
+ul,ol{padding-left:1.3em}
+li{margin:4px 0}
+a{color:var(--red)}
+code{font:14px/1.5 "JetBrains Mono",ui-monospace,monospace;background:var(--code);padding:1px 5px;border-radius:2px;overflow-wrap:anywhere}
+.code{position:relative;margin:14px 0 18px}
+pre{overflow-x:auto;background:var(--code);border-left:3px solid var(--ink);padding:16px 18px;margin:0;font:14px/1.55 "JetBrains Mono",ui-monospace,monospace}
+pre code{background:none;padding:0;overflow-wrap:normal}
+.copy{position:absolute;top:6px;right:6px;font:600 13px Archivo,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--rule);padding:6px 10px;min-height:32px;cursor:pointer;border-radius:2px}
+.copy:hover{border-color:var(--ink)}
+.copy:focus-visible,nav a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:12px 0 18px;font-size:15px}
+th{text-align:left;font-weight:700;border-bottom:2px solid var(--ink);padding:8px 10px 8px 0;vertical-align:bottom}
+td{border-bottom:1px solid var(--rule);padding:9px 10px 9px 0;vertical-align:top}
+.note{border-left:4px solid var(--red);background:var(--tint);padding:12px 16px;margin:16px 0}
+.note p{margin:0}
+.new{display:inline-block;background:var(--red);color:#fff;font-size:13px;font-weight:700;padding:1px 7px;border-radius:2px;margin-left:8px;vertical-align:middle;font-stretch:100%;letter-spacing:0}
+.key{color:var(--mute);font-size:14px;margin-top:22px}
+footer{border-top:1px solid var(--rule);color:var(--mute);font-size:14px}
+@media(max-width:760px){.route{grid-template-columns:minmax(0,1fr)}.stop+.stop{padding-left:0;border-left:0;border-top:1px solid var(--rule)}.stop+.stop .dot{left:0}.stop{padding-left:30px!important}.dot{top:22px!important;left:0!important}.route{border-top:0;border-left:3px solid var(--ink);padding-left:0}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px 6px 0}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;font-weight:700}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+  <div class="wrap">
+    <h1>Supabase Q&amp;A notes</h1>
+    <p class="lede">Supabase is <b>Postgres with a ready-made backend around it</b>: APIs, login, file storage and live updates. Your app talks to it directly, and <b>Row Level Security</b> decides which rows each user can touch.</p>
+
+    <div class="route" aria-label="How a request travels through Supabase">
+      <div class="stop">
+        <i class="dot"></i>
+        <h3>Your app</h3>
+        <p>React + <code>supabase-js</code>, using the publishable (anon) key and the logged-in user's JWT.</p>
+        <div class="svc"><span><b>.from()</b>tables</span><span><b>.auth</b>login</span><span><b>.storage</b>files</span><span><b>.channel()</b>live</span></div>
+      </div>
+      <div class="stop">
+        <i class="dot"></i>
+        <h3>Supabase services</h3>
+        <p>Generated for you. No server code to write.</p>
+        <div class="svc">
+          <span><b>Data API</b>REST from your tables (PostgREST)</span>
+          <span><b>Auth</b>sign up, sign in, JWTs</span>
+          <span><b>Storage</b>buckets for images and files</span>
+          <span><b>Realtime</b>DB changes over WebSockets</span>
+        </div>
+      </div>
+      <div class="stop">
+        <i class="dot"></i>
+        <h3>Your database</h3>
+        <p>Every query passes the gate first.</p>
+        <div class="gate">RLS policies<small>using / with check, per row, per user</small></div>
+        <div class="pg">PostgreSQL<small>tables, types, defaults, triggers</small></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav aria-label="Sections">
+  <div class="scroll">
+    <a href="#what"><span>1</span>What is Supabase</a>
+    <a href="#tables"><span>2</span>Tables &amp; inserts</a>
+    <a href="#rls"><span>3</span>RLS</a>
+    <a href="#crud"><span>4</span>CRUD &amp; upload</a>
+    <a href="#auth"><span>5</span>Auth &amp; realtime</a>
+    <a href="#errors"><span>6</span>Common errors</a>
+  </div>
+</nav>
+
+<div class="band">
+<main>
+
+<section id="what">
+  <h2><span class="n">1</span>What is Supabase and what is it used for?</h2>
+  <p><strong>Supabase</strong> is an open-source "backend-as-a-service" platform built on <strong>PostgreSQL</strong>. It gives you a full backend (database, auth, storage, APIs) without writing or hosting your own server. People often call it an open-source alternative to Firebase. The big difference is that Supabase uses a real relational SQL database, while Firebase uses a NoSQL document store.</p>
+
+  <h3>What it gives you</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Feature</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Postgres database</strong></td><td>A full PostgreSQL database with tables, joins, foreign keys, views, functions, triggers and extensions (for example <code>pgvector</code> for AI embeddings).</td></tr>
+      <tr><td><strong>Auto-generated APIs</strong></td><td>REST (via PostgREST) and GraphQL APIs are created automatically from your tables. Make a table and you can query it from the frontend straight away.</td></tr>
+      <tr><td><strong>Authentication</strong></td><td>Email/password, magic links, phone OTP, OAuth (Google, GitHub, etc.) and SSO. It issues JWTs and manages users.</td></tr>
+      <tr><td><strong>Row Level Security</strong></td><td>Postgres policies that control which rows each user can read or write. This is what makes it safe to query the DB directly from the browser.</td></tr>
+      <tr><td><strong>Storage</strong></td><td>File and object storage (images, videos, documents) with access rules.</td></tr>
+      <tr><td><strong>Realtime</strong></td><td>Subscribe to database changes, presence and broadcast over WebSockets, for things like live chat or dashboards.</td></tr>
+      <tr><td><strong>Edge Functions</strong></td><td>Serverless TypeScript (Deno) functions for custom backend logic such as webhooks, payments or calling third-party APIs.</td></tr>
+      <tr><td><strong>Studio dashboard</strong></td><td>A web UI to manage tables, run SQL, view logs and manage users.</td></tr>
+      <tr><td><strong>CLI and local dev</strong></td><td>Run the whole stack locally with Docker, and manage migrations (<code>supabase db push</code>, etc.).</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>What it's used for</h3>
+  <ul>
+    <li><strong>Building apps fast:</strong> you skip writing CRUD APIs and auth from scratch. A React or Next.js frontend can use <code>@supabase/supabase-js</code> directly.</li>
+    <li><strong>SaaS products and dashboards:</strong> multi-user apps where RLS keeps each user's or tenant's data separate.</li>
+    <li><strong>Realtime apps:</strong> chat, collaboration tools, live feeds.</li>
+    <li><strong>AI apps:</strong> storing embeddings with <code>pgvector</code> for semantic search and RAG.</li>
+    <li><strong>As a managed Postgres host:</strong> some teams just use the database and connect from their own backend (for example with Prisma).</li>
+  </ul>
+  <div class="note"><p>The frontend uses the <strong>anon (publishable) key</strong>, and RLS policies enforce security. The <strong>service_role (secret) key</strong> skips RLS and should only ever be used on a server, never in the browser or a committed <code>.env</code>.</p></div>
+
+  <h3>Where to find things in the dashboard <span class="new">Added</span></h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>You want to</th><th>Go to</th></tr></thead>
+    <tbody>
+      <tr><td>Create or edit tables and rows</td><td>Table Editor</td></tr>
+      <tr><td>Run SQL, save queries</td><td>SQL Editor</td></tr>
+      <tr><td>See users, write RLS policies</td><td>Authentication → Users / Policies</td></tr>
+      <tr><td>Create buckets, browse files</td><td>Storage</td></tr>
+      <tr><td>Project URL and API keys</td><td>Project Settings → API</td></tr>
+      <tr><td>Security and performance warnings</td><td>Advisors</td></tr>
+      <tr><td>Logs for API, auth, storage</td><td>Logs</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="tables">
+  <h2><span class="n">2</span>How do you create a table (with types and default values) and insert data using the Table Editor?</h2>
+  <p>This walkthrough builds a <code>users</code> table in the <strong>Table Editor</strong> (the dashboard UI), with no SQL.</p>
+  <div class="note"><p>Supabase already has a built-in <code>auth.users</code> table for login accounts. The <code>users</code> table here goes in the <code>public</code> schema and holds your app's own user data. If you use Supabase Auth, link the two (Step 5).</p></div>
+
+  <h3>Part 1: Create the users table</h3>
+  <h4>Step 1: Open the Table Editor</h4>
+  <ol>
+    <li>Go to the Supabase dashboard and open your project.</li>
+    <li>Click <strong>Table Editor</strong> in the left sidebar.</li>
+    <li>Click <strong>+ New table</strong>.</li>
+  </ol>
+  <h4>Step 2: Table details</h4>
+  <ul>
+    <li><strong>Name:</strong> <code>users</code></li>
+    <li><strong>Description:</strong> optional, for example "App user profiles"</li>
+    <li><strong>Enable Row Level Security (RLS):</strong> leave this checked (recommended)</li>
+    <li><strong>Enable Realtime:</strong> check it only if you need live updates</li>
+  </ul>
+  <h4>Step 3: Columns Supabase adds for you</h4>
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Type</th><th>Default value</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>id</code></td><td><code>int8</code></td><td>(identity)</td><td>Primary key, auto-increments</td></tr>
+      <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td><code>now()</code></td><td>Set when a row is inserted</td></tr>
+    </tbody>
+  </table></div>
+  <p>For user tables a <strong>UUID</strong> ID is better, so change <code>id</code> to type <code>uuid</code> with default <code>gen_random_uuid()</code>.</p>
+
+  <h4>Step 4: Add the user columns</h4>
+  <p>Click <strong>+ Add column</strong> for each one:</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Type</th><th>Default</th><th>Nullable</th><th>Extra (gear icon)</th></tr></thead>
+    <tbody>
+      <tr><td><code>id</code></td><td><code>uuid</code></td><td><code>gen_random_uuid()</code></td><td>No</td><td>Primary key</td></tr>
+      <tr><td><code>full_name</code></td><td><code>text</code></td><td></td><td>No</td><td></td></tr>
+      <tr><td><code>email</code></td><td><code>text</code></td><td></td><td>No</td><td>Is Unique</td></tr>
+      <tr><td><code>phone</code></td><td><code>text</code></td><td></td><td>Yes</td><td></td></tr>
+      <tr><td><code>age</code></td><td><code>int4</code></td><td></td><td>Yes</td><td>CHECK <code>age &gt;= 0</code></td></tr>
+      <tr><td><code>role</code></td><td><code>text</code></td><td><code>user</code></td><td>No</td><td>CHECK <code>role in ('user','admin')</code></td></tr>
+      <tr><td><code>is_active</code></td><td><code>bool</code></td><td><code>true</code></td><td>No</td><td></td></tr>
+      <tr><td><code>interests</code></td><td><code>text</code> array</td><td><code>{}</code></td><td>Yes</td><td>Define as Array</td></tr>
+      <tr><td><code>preferences</code></td><td><code>jsonb</code></td><td><code>{}</code></td><td>Yes</td><td></td></tr>
+      <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td><code>now()</code></td><td>No</td><td></td></tr>
+      <tr><td><code>updated_at</code></td><td><code>timestamptz</code></td><td><code>now()</code></td><td>No</td><td>See trigger below</td></tr>
+    </tbody>
+  </table></div>
+
+  <p><strong>Setting the type:</strong> click the <strong>Type</strong> dropdown and pick from:</p>
+  <ul>
+    <li><code>int2</code> / <code>int4</code> / <code>int8</code> (whole numbers), <code>float4</code> / <code>float8</code>, <code>numeric</code> (exact decimals, best for money)</li>
+    <li><code>text</code>, <code>varchar</code>, <code>uuid</code>, <code>bool</code></li>
+    <li><code>date</code>, <code>time</code>, <code>timestamptz</code> (date and time with time zone; recommended)</li>
+    <li><code>json</code> / <code>jsonb</code>, and any <strong>enum</strong> types you've created (for example a <code>user_role</code> enum instead of the <code>role</code> CHECK)</li>
+  </ul>
+  <p><strong>Setting the default value:</strong> type a literal (<code>0</code>, <code>true</code>, <code>user</code>) in the Default Value box, or click the list icon next to it to pick a function:</p>
+  <ul>
+    <li><code>now()</code>: the current timestamp</li>
+    <li><code>gen_random_uuid()</code>: a random UUID</li>
+    <li><code>auth.uid()</code>: the logged-in user's ID</li>
+  </ul>
+  <p><strong>More options (gear icon on each column):</strong></p>
+  <ul>
+    <li><strong>Is Nullable:</strong> uncheck to make the column required (<code>NOT NULL</code>)</li>
+    <li><strong>Is Unique:</strong> no duplicate values allowed (used for <code>email</code>)</li>
+    <li><strong>Is Identity:</strong> auto-incrementing number</li>
+    <li><strong>Define as Array:</strong> makes the column an array, e.g. <code>text[]</code></li>
+    <li><strong>CHECK constraint:</strong> a validation rule, e.g. <code>age &gt;= 0</code></li>
+  </ul>
+
+  <h4>Step 5 (optional): Link to Supabase Auth (auth.users)</h4>
+  <ol>
+    <li>Add a column <code>auth_id</code> with type <code>uuid</code> and default <code>auth.uid()</code>, marked <strong>Is Unique</strong>.</li>
+    <li>Click the <strong>link icon</strong> on that column (or <strong>Add foreign key relation</strong>).</li>
+    <li>Choose schema <strong>auth</strong>, table <strong>users</strong>, column <strong>id</strong>.</li>
+    <li>Set <strong>On delete</strong> to <code>Cascade</code>, so the profile row is deleted along with the account.</li>
+    <li>Click <strong>Save</strong>.</li>
+  </ol>
+  <p>Another common pattern is to make <code>id</code> itself the foreign key to <code>auth.users.id</code>, with no separate <code>auth_id</code> column.</p>
+
+  <h4>Step 6: Save</h4>
+  <p>Click <strong>Save</strong> at the bottom of the panel. The <code>users</code> table appears in the sidebar.</p>
+  <h4>Changing the table later</h4>
+  <ul>
+    <li><strong>Add a column:</strong> click <strong>+</strong> at the right end of the column headers, or <strong>Insert → Insert column</strong>.</li>
+    <li><strong>Edit or delete a column:</strong> click the arrow on the column header, then <strong>Edit column</strong> or <strong>Delete column</strong>.</li>
+    <li><strong>Edit the table:</strong> click the menu next to the table name in the sidebar, then <strong>Edit table</strong>.</li>
+  </ul>
+
+  <h3>Part 2: Insert data into users</h3>
+  <h4>Option 1: Insert one row</h4>
+  <ol>
+    <li>Open the <code>users</code> table and click <strong>Insert → Insert row</strong>.</li>
+    <li>Fill in <code>full_name</code> <code>Test User</code>, <code>email</code> <code>test.user@example.com</code>, <code>age</code> <code>25</code>, <code>interests</code> <code>{reading,music}</code>, <code>preferences</code> <code>{"theme": "dark", "newsletter": true}</code>.</li>
+    <li>Leave <code>id</code>, <code>role</code>, <code>is_active</code>, <code>created_at</code> and <code>updated_at</code> blank, and their defaults are filled in.</li>
+    <li>Click <strong>Save</strong>.</li>
+  </ol>
+  <h4>Option 2: Edit inline</h4>
+  <ul>
+    <li><strong>Double-click any cell</strong> to edit it, then press Enter to save.</li>
+    <li><strong>Right-click a row</strong> (or use its checkbox) to delete or duplicate it.</li>
+  </ul>
+  <h4>Option 3: Import from CSV (bulk insert)</h4>
+  <ol>
+    <li>Click <strong>Insert → Import data from CSV</strong>.</li>
+    <li>Drag in a <code>.csv</code> file or paste CSV text, check the preview, then click <strong>Import data</strong>.</li>
+  </ol>
+  <div class="code"><pre><code>full_name,email,age,role
+User One,user1@example.com,28,admin
+User Two,user2@example.com,34,user
+User Three,user3@example.com,22,user</code></pre></div>
+  <p>Leave out <code>id</code>, <code>is_active</code>, <code>created_at</code> and <code>updated_at</code>, and they get their defaults. Header names must match the column names exactly. (All sample data on this page is dummy data.)</p>
+
+  <h3>SQL equivalent</h3>
+  <p>The same table and data, for the <strong>SQL Editor</strong>:</p>
+  <div class="code"><pre><code>create table public.users (
+  id          uuid primary key default gen_random_uuid(),
+  full_name   text not null,
+  email       text not null unique,
+  phone       text,
+  age         int4 check (age &gt;= 0),
+  role        text not null default 'user' check (role in ('user','admin')),
+  is_active   boolean not null default true,
+  interests   text[] default '{}',
+  preferences jsonb default '{}'::jsonb,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.users enable row level security;
+
+insert into public.users (full_name, email, age, preferences)
+values ('Test User', 'test.user@example.com', 25, '{"theme":"dark"}')
+returning *;</code></pre></div>
+  <p>Inserting from an app with <code>supabase-js</code>:</p>
+  <div class="code"><pre><code>const { data, error } = await supabase
+  .from('users')
+  .insert({ full_name: 'Test User', email: 'test.user@example.com', age: 25 })
+  .select()</code></pre></div>
+
+  <h3>Keep updated_at current with a trigger <span class="new">Added</span></h3>
+  <p>A default only runs on <strong>insert</strong>. To change <code>updated_at</code> on every update, add a trigger:</p>
+  <div class="code"><pre><code>create or replace function public.set_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+create trigger users_set_updated_at
+  before update on public.users
+  for each row execute function public.set_updated_at();</code></pre></div>
+
+  <h3>Tips</h3>
+  <ul>
+    <li><strong>Inserts from the dashboard ignore RLS</strong> because Studio uses admin access. Your app still needs policies (Authentication → Policies → New policy on <code>users</code>).</li>
+    <li><strong>Defaults set in the UI also apply to inserts from your app.</strong> If the app leaves a column out, the default is used. Sending <code>null</code> explicitly does not use the default.</li>
+    <li><strong>Use <code>timestamptz</code>, not <code>timestamp</code></strong>, so time zones are handled correctly.</li>
+    <li><strong>To see the SQL the UI generated,</strong> open the table's <strong>Definition</strong> tab in the Table Editor.</li>
+  </ul>
+</section>
+
+<section id="rls">
+  <h2><span class="n">3</span>What is RLS (Row Level Security)?</h2>
+  <p><strong>RLS</strong> is a PostgreSQL feature that controls <strong>which rows</strong> each user can see or change in a table. Without it, a user who can query a table sees every row. With it, each user only gets the rows they're allowed to access.</p>
+
+  <h3>Why it matters in Supabase</h3>
+  <p>Your frontend talks <strong>directly to the database</strong> through the generated API, using the public anon key. That key is visible in the browser, so anyone could use it to query your tables. RLS is the layer that makes this safe:</p>
+  <ul>
+    <li><strong>RLS on, no policies:</strong> nothing can be read or written through the API. Everything is blocked by default.</li>
+    <li><strong>RLS on, with policies:</strong> only the access you explicitly allowed works.</li>
+    <li><strong>RLS off:</strong> anyone with your anon key can read and change the <strong>whole table</strong>.</li>
+  </ul>
+
+  <h3>How it works</h3>
+  <ol>
+    <li><strong>Enable RLS</strong> on the table.</li>
+    <li><strong>Write policies.</strong> A policy is a rule that returns true or false for each row.</li>
+    <li>On every query, Postgres adds your policy as a filter: <code>select * from users</code> effectively becomes <code>select * from users where auth.uid() = auth_id</code>.</li>
+  </ol>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Part</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Operation</strong></td><td><code>select</code>, <code>insert</code>, <code>update</code>, <code>delete</code>, or <code>all</code></td></tr>
+      <tr><td><strong>Role</strong></td><td>Who it applies to: <code>anon</code> (not logged in), <code>authenticated</code> (logged in), or <code>public</code> (both)</td></tr>
+      <tr><td><strong>using (...)</strong></td><td>Which <strong>existing</strong> rows the user can see, update or delete</td></tr>
+      <tr><td><strong>with check (...)</strong></td><td>Which <strong>new or changed</strong> rows the user is allowed to write</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Helper functions</h3>
+  <ul>
+    <li><code>auth.uid()</code>: the logged-in user's ID (from their JWT), or <code>null</code> if nobody is logged in</li>
+    <li><code>auth.jwt()</code>: the full JWT claims, e.g. <code>auth.jwt() -&gt;&gt; 'email'</code></li>
+    <li><code>auth.role()</code>: <code>anon</code> or <code>authenticated</code> (older helper)</li>
+  </ul>
+
+  <h3>Examples (using the users table)</h3>
+  <div class="code"><pre><code>-- 1. Turn RLS on
+alter table public.users enable row level security;
+
+-- 2. Users can read only their own row
+create policy "Users can view own profile"
+  on public.users for select
+  to authenticated
+  using (auth.uid() = auth_id);
+
+-- 3. Users can create only a row that belongs to them
+create policy "Users can insert own profile"
+  on public.users for insert
+  to authenticated
+  with check (auth.uid() = auth_id);
+
+-- 4. Users can update only their own row, and can't reassign it
+create policy "Users can update own profile"
+  on public.users for update
+  to authenticated
+  using (auth.uid() = auth_id)
+  with check (auth.uid() = auth_id);
+
+-- 5. Admins can see everyone
+create policy "Admins can view all users"
+  on public.users for select
+  to authenticated
+  using (
+    exists (select 1 from public.users u
+            where u.auth_id = auth.uid() and u.role = 'admin')
+  );
+
+-- 6. Public read (e.g. a products table anyone can browse)
+create policy "Anyone can read active products"
+  on public.products for select
+  to anon, authenticated
+  using (is_active = true);</code></pre></div>
+  <p>Policies for the <strong>same operation</strong> are combined with <strong>OR</strong>: a row is visible if any select policy allows it. So policies 2 and 5 together mean "users see their own row, and admins see all rows".</p>
+  <div class="note"><p>Example 5 queries the same table it protects, which can cause recursion problems. In real projects, put the admin check in a <code>security definer</code> function or in a JWT claim.</p></div>
+
+  <h3>Policy for project-4's tasks table <span class="new">Added</span></h3>
+  <p>project-4 saves the user's email on each task, so a policy can match it against the JWT:</p>
+  <div class="code"><pre><code>alter table public.tasks enable row level security;
+
+create policy "Users manage their own tasks"
+  on public.tasks for all
+  to authenticated
+  using (email = (auth.jwt() -&gt;&gt; 'email'))
+  with check (email = (auth.jwt() -&gt;&gt; 'email'));</code></pre></div>
+  <p>Matching on a <code>user_id uuid default auth.uid()</code> column is more robust than email, because a user's email can change.</p>
+
+  <h3>In the dashboard (no SQL)</h3>
+  <ol>
+    <li>Go to <strong>Authentication → Policies</strong> (or click <strong>RLS policy</strong> on the table in the Table Editor).</li>
+    <li>Find the table and click <strong>Create policy</strong>.</li>
+    <li>Pick a template (for example "Enable read access for users based on their user ID") or write your own.</li>
+    <li>Choose the operation and roles, write the <code>USING</code> / <code>WITH CHECK</code> expression, then click <strong>Save</strong>.</li>
+  </ol>
+
+  <h3>What happens when RLS blocks a request</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Operation</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td><code>select</code></td><td>Returns <strong>an empty list</strong>, with no error. The classic "why is my data empty?"</td></tr>
+      <tr><td><code>insert</code></td><td>Error: <code>new row violates row-level security policy</code></td></tr>
+      <tr><td><code>update</code> / <code>delete</code></td><td>Affects <strong>0 rows</strong> silently</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Things to remember</h3>
+  <ul>
+    <li><strong>Turn on RLS for every table in the public schema.</strong> The Security Advisor warns about tables without it.</li>
+    <li><strong>The service_role key bypasses RLS.</strong> Use it only on the server.</li>
+    <li><strong>The dashboard, SQL Editor and direct Postgres connections</strong> (e.g. Prisma as the <code>postgres</code> user) also bypass RLS.</li>
+    <li><strong>Index the columns your policies use</strong> (like <code>auth_id</code>) to keep queries fast.</li>
+    <li><strong>Test as a real user.</strong> In the SQL Editor, use the role selector to run queries as <code>anon</code> or <code>authenticated</code>.</li>
+  </ul>
+</section>
+
+<section id="crud">
+  <h2><span class="n">4</span>CRUD and file upload with supabase-js (from project-4)</h2>
+  <p>These examples come from <strong>project-4</strong>, a React + Vite task manager. It uses a <code>tasks</code> table (<code>id</code>, <code>title</code>, <code>description</code>, <code>email</code>, <code>image_url</code>, <code>created_at</code>) and a Storage bucket called <code>tasks-images</code>.</p>
+
+  <h3>4.1 How to connect to Supabase</h3>
+  <div class="code"><pre><code>npm install @supabase/supabase-js</code></pre></div>
+  <p>Create one shared client in <code>src/supabase-client.ts</code>:</p>
+  <div class="code"><pre><code>import { createClient } from "@supabase/supabase-js"
+
+export const supabase = createClient(
+    "https://&lt;project-ref&gt;.supabase.co",   // Project URL
+    "sb_publishable_..."                    // Publishable (anon) key
+)</code></pre></div>
+  <ul>
+    <li>Get both values from <strong>Project Settings → API</strong>.</li>
+    <li>Use the <strong>publishable / anon</strong> key in the frontend, never the <code>service_role</code> / secret key.</li>
+    <li>Import it wherever you need it: <code>import { supabase } from '../supabase-client'</code></li>
+  </ul>
+  <p>It's better to keep the values in a <code>.env</code> file instead of hardcoding them:</p>
+  <div class="code"><pre><code>// .env
+// VITE_SUPABASE_URL=https://&lt;project-ref&gt;.supabase.co
+// VITE_SUPABASE_ANON_KEY=sb_publishable_...
+
+export const supabase = createClient(
+    import.meta.env.VITE_SUPABASE_URL,
+    import.meta.env.VITE_SUPABASE_ANON_KEY
+)</code></pre></div>
+
+  <h3>4.2 How to fetch data (SELECT)</h3>
+  <div class="code"><pre><code>const fetchTasks = async () =&gt; {
+  const { error, data } = await supabase
+    .from("tasks")
+    .select("*")
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    console.log("fetch error:", error);
+    return;
+  }
+  setTasks(data)
+}
+
+useEffect(() =&gt; {
+  fetchTasks()
+}, [])</code></pre></div>
+  <ul>
+    <li><code>.from("tasks")</code> picks the table; <code>.select("*")</code> returns all columns (or list some: <code>.select("id, title")</code>).</li>
+    <li><code>.order(column, { ascending })</code> sorts the results.</li>
+    <li>Other filters: <code>.eq("id", 1)</code>, <code>.neq()</code>, <code>.gt()</code>, <code>.ilike("title", "%abc%")</code>, <code>.in("id", [1,2])</code>, <code>.limit(10)</code>, <code>.range(0, 9)</code>, <code>.single()</code>.</li>
+    <li>Every call returns <code>{ data, error }</code>, so always check <code>error</code>. If RLS blocks the read, <code>data</code> is empty with no error.</li>
+  </ul>
+
+  <h3>4.3 How to insert data (INSERT)</h3>
+  <div class="code"><pre><code>async function handleSubmit(e: FormEvent) {
+  e.preventDefault()
+
+  let imageUrl: string | null = null;
+  if (taskImage) {
+    imageUrl = await uploadImage(taskImage)   // see 4.6
+  }
+
+  const { error, data } = await supabase
+    .from("tasks")
+    .insert({ title, description, email: session.user.email, image_url: imageUrl })
+    .select()
+    .single();
+
+  if (error) {
+    console.log("insert error:", error);
+    return;
+  }
+  resetForm()
+  setTasks((prev) =&gt; [...prev, data])
+}</code></pre></div>
+  <ul>
+    <li><code>.insert({...})</code> takes one object, or an array of objects for several rows.</li>
+    <li><code>.select().single()</code> returns the inserted row (with its generated <code>id</code> and <code>created_at</code>), so you can add it to state without fetching again.</li>
+    <li>Columns you leave out use their default values. <code>session.user.email</code> comes from Supabase Auth (section 5).</li>
+  </ul>
+
+  <h3>4.4 How to update data (UPDATE)</h3>
+  <div class="code"><pre><code>async function submitTask(task: Task) {
+  if (!task.title.trim()) return
+
+  const { error } = await supabase
+    .from("tasks")
+    .update({ title: task.title.trim(), description: task.description.trim() })
+    .eq("id", task.id)
+
+  if (error) {
+    console.log("update error:", error);
+  }
+}</code></pre></div>
+  <ul>
+    <li><code>.update({...})</code> sets the new values; <code>.eq("id", task.id)</code> picks <strong>which row</strong> to change.</li>
+    <li>Always add a filter (<code>.eq</code>, <code>.in</code>, etc.). Without one, Supabase refuses the update.</li>
+    <li>Add <code>.select()</code> to get the updated row back. If RLS blocks the update, 0 rows change and there's no error.</li>
+  </ul>
+
+  <h3>4.5 How to delete data (DELETE)</h3>
+  <div class="code"><pre><code>async function confirmDelete() {
+  if (!pendingDelete) return
+  const task = pendingDelete
+
+  // 1. Delete the row
+  const { error } = await supabase.from("tasks").delete().eq("id", task.id)
+  if (error) {
+    console.log("delete error:", error);
+    return;
+  }
+
+  // 2. Optionally delete the image file from Storage too
+  if (deleteImageToo &amp;&amp; task.image_url) {
+    const path = storagePathFromUrl(task.image_url)
+    if (path) {
+      const { data: removed, error: storageError } =
+        await supabase.storage.from("tasks-images").remove([path])
+
+      if (storageError) {
+        console.log("image delete error:", storageError);
+      } else if (!removed || removed.length === 0) {
+        // No error when RLS blocks the delete or the path doesn't exist;
+        // it just removes nothing.
+        console.warn("image not deleted:", path);
+      }
+    }
+  }
+
+  setPendingDelete(null)
+  fetchTasks();
+}
+
+// Public URL: .../storage/v1/object/public/tasks-images/&lt;path&gt;; this returns &lt;path&gt;
+function storagePathFromUrl(url: string): string | null {
+  const marker = "/object/public/tasks-images/";
+  const index = url.indexOf(marker);
+  if (index === -1) return null;
+  return decodeURIComponent(url.slice(index + marker.length));
+}</code></pre></div>
+  <ul>
+    <li><code>.delete().eq("id", task.id)</code> deletes the matching row. Always add a filter.</li>
+    <li>Deleting a row does <strong>not</strong> delete its file in Storage. Remove it yourself with <code>storage.from(bucket).remove([path])</code>.</li>
+    <li><code>remove()</code> needs the <strong>path inside the bucket</strong>, not the full URL, which is why the code pulls the path out of the URL.</li>
+  </ul>
+
+  <h3>4.6 How to upload a file (Storage)</h3>
+  <p>First create the bucket: <strong>Storage → New bucket</strong>, name it <code>tasks-images</code>, and mark it <strong>Public</strong> so images can be viewed by URL.</p>
+  <p>Pick a file:</p>
+  <div class="code"><pre><code>&lt;input type="file" accept="image/*" onChange={handleImageChange} /&gt;
+
+function handleImageChange(e: ChangeEvent&lt;HTMLInputElement&gt;) {
+  if (e.target.files &amp;&amp; e.target.files.length &gt; 0) {
+    setTaskImage(e.target.files[0])
+  }
+}</code></pre></div>
+  <p>Upload it and get the public URL:</p>
+  <div class="code"><pre><code>const uploadImage = async (file: File): Promise&lt;string | null&gt; =&gt; {
+  const filePath = `${file.name}-${Date.now()}`;   // unique name, avoids overwriting
+
+  const { error } = await supabase.storage
+    .from("tasks-images")
+    .upload(filePath, file);
+
+  if (error) {
+    console.log('file upload error', error);
+    return null
+  }
+
+  const { data } = supabase.storage.from("tasks-images").getPublicUrl(filePath);
+  return data.publicUrl;
+}</code></pre></div>
+  <ul>
+    <li><code>.upload(path, file)</code> stores the file at that path in the bucket.</li>
+    <li><code>.getPublicUrl(path)</code> builds the URL right away (no <code>await</code> needed) and only works for <strong>public</strong> buckets. For private buckets use <code>.createSignedUrl(path, seconds)</code>.</li>
+    <li>Save that URL in the table (<code>tasks.image_url</code>) and show it with <code>&lt;img src={task.image_url} /&gt;</code>.</li>
+    <li>Uploading to an existing path fails unless you pass <code>{ upsert: true }</code>. Adding <code>Date.now()</code> keeps paths unique.</li>
+  </ul>
+
+  <h3>Storage policies for the bucket <span class="new">Added</span></h3>
+  <p>A public bucket makes files <strong>viewable</strong> by URL, but uploading and deleting still need policies on <code>storage.objects</code>. Without SELECT + DELETE policies, <code>remove()</code> silently removes nothing.</p>
+  <div class="code"><pre><code>-- Logged-in users can upload to tasks-images
+create policy "Upload task images"
+  on storage.objects for insert
+  to authenticated
+  with check (bucket_id = 'tasks-images');
+
+-- Users can see and delete only the files they uploaded
+create policy "Read own task images"
+  on storage.objects for select
+  to authenticated
+  using (bucket_id = 'tasks-images' and owner_id = (select auth.uid()::text));
+
+create policy "Delete own task images"
+  on storage.objects for delete
+  to authenticated
+  using (bucket_id = 'tasks-images' and owner_id = (select auth.uid()::text));</code></pre></div>
+
+  <h3>4.7 Event triggers in TaskManager.tsx <span class="new">Added</span></h3>
+  <p>Every Supabase call in <code>TaskManager.tsx</code> starts from an event: React lifecycle (mount and unmount), a user action in the UI, or a database change pushed by Realtime. Some events only change local state and send nothing to Supabase.</p>
+
+  <h4>Lifecycle events (run automatically)</h4>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Event</th><th>Handler</th><th>What happens</th><th>Supabase call</th></tr></thead>
+    <tbody>
+      <tr><td>Component mounts</td><td><code>useEffect(() =&gt; fetchTasks(), [])</code></td><td>Loads all tasks into state</td><td><code>from("tasks").select("*").order(...)</code></td></tr>
+      <tr><td>Component mounts</td><td><code>useEffect</code> with <code>supabase.channel()</code></td><td>Opens a Realtime subscription</td><td><code>channel.on("postgres_changes", ...).subscribe()</code></td></tr>
+      <tr><td>Component unmounts</td><td>The cleanup function returned by that <code>useEffect</code></td><td>Closes the subscription</td><td><code>removeChannel(channel)</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Database event (pushed by Realtime)</h4>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Event</th><th>Handler</th><th>What happens</th><th>Supabase call</th></tr></thead>
+    <tbody>
+      <tr><td><code>INSERT</code> on <code>public.tasks</code></td><td>Callback in <code>channel.on(...)</code></td><td>Adds <code>payload.new</code> to the list, unless this tab already has that <code>id</code></td><td>None (data arrives over the WebSocket)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>UI events: add form</h4>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Element</th><th>Event</th><th>Handler</th><th>Supabase call</th></tr></thead>
+    <tbody>
+      <tr><td>Title input</td><td><code>onChange</code></td><td><code>setTitle(e.target.value)</code></td><td>None (local state)</td></tr>
+      <tr><td>Description textarea</td><td><code>onChange</code></td><td><code>setDescription(e.target.value)</code></td><td>None (local state)</td></tr>
+      <tr><td>File input</td><td><code>onChange</code></td><td><code>handleImageChange</code>: stores the chosen file in <code>taskImage</code></td><td>None yet; the upload happens on submit</td></tr>
+      <tr><td>Remove (image) button</td><td><code>onClick</code></td><td><code>clearImage</code>: clears the file and resets the input</td><td>None</td></tr>
+      <tr><td>Add Task (form)</td><td><code>onSubmit</code></td><td><code>handleSubmit</code>: uploads the image if there is one, then inserts the task</td><td><code>storage.upload()</code>, <code>getPublicUrl()</code>, then <code>from("tasks").insert(...).select().single()</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>UI events: task table and delete dialog</h4>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Element</th><th>Event</th><th>Handler</th><th>Supabase call</th></tr></thead>
+    <tbody>
+      <tr><td>Row title input</td><td><code>onChange</code></td><td><code>changeTask(id, 'title', value)</code></td><td>None; edits only local state until Submit</td></tr>
+      <tr><td>Row description textarea</td><td><code>onChange</code></td><td><code>changeTask(id, 'description', value)</code></td><td>None</td></tr>
+      <tr><td>Submit button</td><td><code>onClick</code></td><td><code>submitTask(task)</code></td><td><code>from("tasks").update({...}).eq("id", id)</code></td></tr>
+      <tr><td>Delete button</td><td><code>onClick</code></td><td><code>askDelete(task)</code>: opens the confirm dialog</td><td>None</td></tr>
+      <tr><td>"Also delete its image" checkbox</td><td><code>onChange</code></td><td><code>setDeleteImageToo(checked)</code></td><td>None</td></tr>
+      <tr><td>Cancel button or backdrop</td><td><code>onClick</code></td><td><code>setPendingDelete(null)</code>: closes the dialog</td><td>None</td></tr>
+      <tr><td>Dialog box</td><td><code>onClick</code></td><td><code>e.stopPropagation()</code>, so clicks inside don't close it</td><td>None</td></tr>
+      <tr><td>Delete (in dialog)</td><td><code>onClick</code></td><td><code>confirmDelete</code></td><td><code>from("tasks").delete().eq("id", id)</code>, optional <code>storage.remove([path])</code>, then <code>fetchTasks()</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>The full chain for adding a task</h4>
+  <div class="code"><pre><code>File input onChange  → handleImageChange → taskImage = file
+Form onSubmit        → handleSubmit
+                         → uploadImage(file)  → storage.upload → getPublicUrl
+                         → tasks.insert({ ..., image_url })
+                         → setTasks([...prev, data])         (this tab)
+Postgres INSERT      → Realtime "postgres_changes"
+                         → other open tabs add the row        (skipped here: same id)</code></pre></div>
+  <div class="note"><p>In the current code, <code>handleImageChange</code> sets <code>taskImage</code> but never <code>imagePreview</code>, so the image preview and its Remove button never appear. To show them, also call <code>setImageFile(file)</code> and <code>setImagePreview(URL.createObjectURL(file))</code> there.</p></div>
+
+  <h3>Quick reference</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Action</th><th>Code</th></tr></thead>
+    <tbody>
+      <tr><td>Connect</td><td><code>createClient(url, anonKey)</code></td></tr>
+      <tr><td>Fetch</td><td><code>supabase.from("tasks").select("*")</code></td></tr>
+      <tr><td>Insert</td><td><code>supabase.from("tasks").insert({...}).select()</code></td></tr>
+      <tr><td>Update</td><td><code>supabase.from("tasks").update({...}).eq("id", id)</code></td></tr>
+      <tr><td>Delete</td><td><code>supabase.from("tasks").delete().eq("id", id)</code></td></tr>
+      <tr><td>Upload</td><td><code>supabase.storage.from("bucket").upload(path, file)</code></td></tr>
+      <tr><td>File URL</td><td><code>supabase.storage.from("bucket").getPublicUrl(path)</code></td></tr>
+      <tr><td>Delete file</td><td><code>supabase.storage.from("bucket").remove([path])</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="auth">
+  <h2><span class="n">5</span>Auth and realtime (from project-4) <span class="new">Added</span></h2>
+
+  <h3>5.1 Sign up and sign in</h3>
+  <p>From <code>Auth.tsx</code>:</p>
+  <div class="code"><pre><code>if (isSignup) {
+  const { error } = await supabase.auth.signUp({ email, password })
+  if (error) { console.log("sign up error", error); return; }
+} else {
+  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  if (error) { console.log("sign in error", error); return; }
+}</code></pre></div>
+  <ul>
+    <li>By default, <code>signUp</code> sends a confirmation email, and the user can't sign in until they confirm. You can turn this off for testing under <strong>Authentication → Sign In / Providers → Email</strong>.</li>
+    <li>New accounts appear in <strong>Authentication → Users</strong> (the <code>auth.users</code> table).</li>
+  </ul>
+
+  <h3>5.2 Keep track of the session</h3>
+  <p>From <code>App.tsx</code>: read the current session once, then listen for changes (sign in, sign out, token refresh):</p>
+  <div class="code"><pre><code>useEffect(() =&gt; {
+  supabase.auth.getSession().then(({ data }) =&gt; setSession(data.session))
+
+  const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) =&gt; {
+    setSession(session)
+  });
+  return () =&gt; authListener.subscription.unsubscribe();
+}, [])
+
+const logout = async () =&gt; {
+  const { error } = await supabase.auth.signOut()
+  if (!error) setSession(null)
+}</code></pre></div>
+  <ul>
+    <li>Show the task manager when <code>session</code> exists, and the login form when it doesn't.</li>
+    <li><code>session.user.id</code> is the same value as <code>auth.uid()</code> in your RLS policies.</li>
+    <li>supabase-js stores the session in the browser and refreshes the token for you.</li>
+  </ul>
+
+  <h3>5.3 Listen for new rows (Realtime)</h3>
+  <p>From <code>TaskManager.tsx</code>: new tasks from other tabs or users show up without a refresh.</p>
+  <div class="code"><pre><code>useEffect(() =&gt; {
+  const channel = supabase.channel('test-channel');
+  channel.on("postgres_changes",
+    { event: "INSERT", schema: "public", table: "tasks" },
+    (payload) =&gt; {
+      const newTask = payload.new as Task;
+      // skip rows this tab already added in handleSubmit
+      setTasks((prev) =&gt; (prev.some((t) =&gt; t.id === newTask.id) ? prev : [...prev, newTask]))
+    }
+  ).subscribe((status) =&gt; console.log("subscription:", status))
+
+  return () =&gt; { supabase.removeChannel(channel) }
+}, [])</code></pre></div>
+  <ul>
+    <li><strong>Turn Realtime on for the table</strong> first: Table Editor → table → <strong>Enable Realtime</strong>, or in SQL: <code>alter publication supabase_realtime add table public.tasks;</code></li>
+    <li><code>event</code> can be <code>"INSERT"</code>, <code>"UPDATE"</code>, <code>"DELETE"</code> or <code>"*"</code>.</li>
+    <li>Realtime respects RLS: users only get events for rows they're allowed to select.</li>
+    <li>Always remove the channel in the cleanup function, or React StrictMode's double mount creates duplicate subscriptions.</li>
+  </ul>
+</section>
+
+<section id="errors">
+  <h2><span class="n">6</span>Common errors and fixes <span class="new">Added</span></h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>What you see</th><th>Likely cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>select</code> returns <code>[]</code> but the table has rows</td><td>RLS is on and no select policy matches</td><td>Add a select policy; test with the SQL Editor role selector</td></tr>
+      <tr><td><code>new row violates row-level security policy</code></td><td>No insert policy, or <code>with check</code> fails</td><td>Add an insert policy; make sure the row's owner column matches the user</td></tr>
+      <tr><td>Update or delete "works" but nothing changes</td><td>RLS hides the row, or the filter matches nothing</td><td>Check the update/delete policy and the <code>.eq()</code> value</td></tr>
+      <tr><td>Storage <code>remove()</code> returns an empty array</td><td>Missing SELECT or DELETE policy on <code>storage.objects</code>, or wrong path</td><td>Add the bucket policies; pass the path, not the full URL</td></tr>
+      <tr><td>Upload error: resource already exists</td><td>Same file path uploaded twice</td><td>Make the path unique, or pass <code>{ upsert: true }</code></td></tr>
+      <tr><td>Image URL gives 400 or 404</td><td>Bucket is private, or the path is wrong</td><td>Make the bucket public, or use <code>createSignedUrl</code></td></tr>
+      <tr><td>Sign in fails with "Email not confirmed"</td><td>Email confirmation is on</td><td>Confirm via the email, or turn confirmation off while testing</td></tr>
+      <tr><td>Realtime status is <code>SUBSCRIBED</code> but no events arrive</td><td>Realtime not enabled for the table, or RLS blocks select</td><td>Add the table to <code>supabase_realtime</code>; check the select policy</td></tr>
+      <tr><td><code>Invalid API key</code></td><td>Wrong or missing key, or <code>.env</code> not loaded</td><td>Copy the key from Project Settings → API; restart <code>npm run dev</code> after editing <code>.env</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+</main>
+</div>
+
+<footer class="band"><div class="wrap">Notes built from questions and the project-4 task manager. Sections and blocks marked Added go beyond the original Q&amp;A file.</div></footer>
+
+<script>
+{
+  for (const box of document.querySelectorAll('.code')) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy';
+    btn.textContent = 'Copy';
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(box.querySelector('code').textContent);
+        btn.textContent = 'Copied';
+      } catch (e) {
+        btn.textContent = 'Select and copy';
+      }
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+    });
+    box.appendChild(btn);
+  }
+}
+</script>
+</body>
+</html>
