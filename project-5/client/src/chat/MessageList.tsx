@@ -11,7 +11,8 @@ interface Props {
   hasMore: boolean;
   loadingOlder: boolean;
   onLoadOlder: () => void;
-  onDelete: (id: number) => void;
+  /** Omit to hide the delete button (temporary rooms: nothing is stored to delete). */
+  onDelete?: (id: number) => void;
 }
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -152,7 +153,7 @@ export default function MessageList({ messages, myUserId, hasMore, loadingOlder,
                     {m.body}
                   </Typography>
                 </Box>
-                {mine && (
+                {mine && onDelete && (
                   <Box className="msg-actions" sx={{ opacity: 0, transition: "opacity .15s", alignSelf: "center" }}>
                     <Tooltip title="Delete message">
                       <IconButton size="small" aria-label="Delete message" onClick={() => onDelete(m.id)}>

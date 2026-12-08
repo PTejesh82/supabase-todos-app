@@ -17,6 +17,7 @@ import { Prisma, type ChatRoomMember } from "@prisma/client";
 import { prisma } from "../db";
 import { displayName, type AuthenticatedRequest, type AuthUser } from "../auth";
 import { ConflictError, ForbiddenError, HttpError, NotFoundError, type ErrorResponse } from "../errors";
+import { broadcastTemporaryMessage, temporaryMessageId } from "../services/liveChat";
 import type {
   ChatJoinRequestDto,
   ChatMessageDto,
@@ -27,9 +28,10 @@ import type {
   SendChatMessageRequest,
 } from "../models";
 
+const MAX_STORED_ID = 2_147_483_647;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type RoomRow = { id: number; name: string; createdAt: Date; requiresApproval: boolean };
+type RoomRow = { id: number; name: string; createdAt: Date; requiresApproval: boolean; temporary: boolean };
 type Membership = Pick<ChatRoomMember, "role" | "status"> | null | undefined;
 
 function accessOf(room: RoomRow, member: Membership): ChatRoomAccess {
@@ -47,6 +49,7 @@ const toRoom = (room: RoomRow, access: ChatRoomAccess, pendingRequests = 0): Cha
   name: room.name,
   createdAt: room.createdAt,
   requiresApproval: room.requiresApproval,
+  temporary: room.temporary,
   access,
   pendingRequests: access === "owner" ? pendingRequests : 0,
 });
@@ -70,14 +73,15 @@ async function loadRoom(roomId: number, user: AuthUser) {
   return { room, access: accessOf(room, room.members[0]) };
 }
 
-/** 403 unless the user may read and post in the room. */
+/** 403 unless the user may read and post in the room. Returns the room. */
 async function requireChatAccess(roomId: number, user: AuthUser) {
-  const { access } = await loadRoom(roomId, user);
+  const { room, access } = await loadRoom(roomId, user);
   if (!canChat(access)) {
     throw new ForbiddenError(
       access === "pending" ? "Your request to join is waiting for the owner's approval" : "Join this room to see and send messages",
     );
   }
+  return room;
 }
 
 async function requireOwner(roomId: number, user: AuthUser) {
@@ -110,7 +114,10 @@ export class ChatController extends Controller {
     return rooms.map((r) => toRoom(r, accessOf(r, r.members[0]), r._count.members));
   }
 
-  /** Creates a room owned by the caller. Others must ask to join and be approved. */
+  /**
+   * Creates a room owned by the caller. Others must ask to join and be approved.
+   * With `temporary: true` messages are never stored (see sendMessage).
+   */
   @Post("rooms")
   @SuccessResponse(201, "Created")
   @Response<ErrorResponse>(409, "A room with that name exists")
@@ -125,6 +132,7 @@ export class ChatController extends Controller {
           name: body.name,
           createdBy: req.user.id,
           requiresApproval: true,
+          temporary: body.temporary ?? false,
           members: {
             create: { userId: req.user.id, role: "OWNER", status: "APPROVED", memberName: displayName(req.user) },
           },
@@ -223,7 +231,7 @@ export class ChatController extends Controller {
 
   /**
    * Latest messages in a room, returned oldest first. Page backwards with `before`.
-   * Requires access to the room.
+   * Requires access to the room. Always empty for a temporary room (nothing is stored).
    * @isInt roomId
    * @isInt before
    * @minimum before 1
@@ -240,7 +248,8 @@ export class ChatController extends Controller {
     @Query() before?: number,
     @Query() limit = 50,
   ): Promise<ChatMessagePage> {
-    await requireChatAccess(roomId, req.user);
+    const room = await requireChatAccess(roomId, req.user);
+    if (room.temporary) return { items: [], hasMore: false };
     const rows = await prisma.chatMessage.findMany({
       where: { roomId, ...(before ? { id: { lt: before } } : {}) },
       orderBy: { id: "desc" },
@@ -252,6 +261,10 @@ export class ChatController extends Controller {
 
   /**
    * Sends a message. Requires access to the room.
+   *
+   * Normal rooms store it; members get it live from the database change feed.
+   * Temporary rooms store nothing: the message, with the verified sender, is broadcast on the
+   * receive-only topic "chat:room:<id>:messages" to whoever has the room open, then it's gone.
    * @isInt roomId
    */
   @Post("rooms/{roomId}/messages")
@@ -266,7 +279,20 @@ export class ChatController extends Controller {
   ): Promise<ChatMessageDto> {
     const text = body.body.trim();
     if (!text) throw new HttpError(422, "Message is empty");
-    await requireChatAccess(roomId, req.user);
+    const room = await requireChatAccess(roomId, req.user);
+    if (room.temporary) {
+      const message: ChatMessageDto = {
+        id: temporaryMessageId(),
+        roomId,
+        userId: req.user.id,
+        authorName: displayName(req.user),
+        body: text,
+        createdAt: new Date(),
+      };
+      await broadcastTemporaryMessage(message);
+      this.setStatus(201);
+      return message;
+    }
     const message = await prisma.chatMessage.create({
       data: { roomId, userId: req.user.id, authorName: displayName(req.user), body: text },
     });
@@ -283,6 +309,8 @@ export class ChatController extends Controller {
   @Response<ErrorResponse>(403, "Not your message")
   @Response<ErrorResponse>(404, "Message not found")
   public async deleteMessage(@Request() req: AuthenticatedRequest, @Path() id: number): Promise<void> {
+    // Stored ids are 32-bit; anything bigger (e.g. a temporary room's message) was never stored.
+    if (id > MAX_STORED_ID) throw new NotFoundError(`Message ${id} not found`);
     const message = await prisma.chatMessage.findUnique({ where: { id }, select: { userId: true } });
     if (!message) throw new NotFoundError(`Message ${id} not found`);
     if (message.userId !== req.user.id) throw new ForbiddenError("You can only delete your own messages");

@@ -43,10 +43,12 @@ function applyLatest(feed: Feed, page: ChatMessagePage): Feed {
 /**
  * One chat room, live:
  * - messages: history from the API, then inserts/deletes from Realtime (postgres_changes)
+ * - temporary rooms: no history; messages arrive only as Broadcasts from the API on the
+ *   receive-only topic "chat:room:<id>:messages", and are lost on refresh
  * - online: who has the room open (Realtime Presence)
  * - typing: who is typing right now (Realtime Broadcast, never stored)
  */
-export function useChatRoom(roomId: number | null, me: ChatUser) {
+export function useChatRoom(roomId: number | null, me: ChatUser, temporary = false) {
   const [feed, setFeed] = useState<Feed>(EMPTY);
   const [loading, setLoading] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -56,6 +58,7 @@ export function useChatRoom(roomId: number | null, me: ChatUser) {
   const [typing, setTyping] = useState<Record<string, { name: string; until: number }>>({});
 
   const channelRef = useRef<RealtimeChannel | null>(null);
+  const liveRef = useRef<RealtimeChannel | null>(null);
   // The room currently shown: responses for any other room are ignored.
   const roomRef = useRef(roomId);
   roomRef.current = roomId;
@@ -88,6 +91,32 @@ export function useChatRoom(roomId: number | null, me: ChatUser) {
     setStatus("connecting");
     void fetchLatest(roomId);
 
+    /** A message arrived: add it and clear its author's typing indicator. */
+    const received = (msg: ChatMessage) => {
+      setFeed((f) => ({ ...f, items: merge(f.items, [msg]) }));
+      setTyping((prev) => {
+        if (!prev[msg.userId]) return prev;
+        const next = { ...prev };
+        delete next[msg.userId];
+        return next;
+      });
+    };
+
+    // Temporary room: messages come only from the API's broadcasts. Browsers can listen on this
+    // topic but not send on it, so a message's sender can't be faked.
+    if (temporary) {
+      void privateChannel(`chat:room:${roomId}:messages`).then((live) => {
+        if (cancelled) return;
+        liveRef.current = live;
+        live
+          .on("broadcast", { event: "message" }, ({ payload }) => {
+            const msg = payload as ChatMessage;
+            if (msg.roomId === roomId) received(msg);
+          })
+          .subscribe();
+      });
+    }
+
     void privateChannel(`chat:room:${roomId}`, meRef.current.userId).then((channel) => {
       if (cancelled) return;
       channelRef.current = channel;
@@ -95,17 +124,7 @@ export function useChatRoom(roomId: number | null, me: ChatUser) {
         .on(
           "postgres_changes",
           { event: "INSERT", schema: DB_SCHEMA, table: "chat_messages", filter: `room_id=eq.${roomId}` },
-          (p) => {
-            const msg = messageFromRow(p.new);
-            setFeed((f) => ({ ...f, items: merge(f.items, [msg]) }));
-            // Their message arrived, so they have stopped typing.
-            setTyping((prev) => {
-              if (!prev[msg.userId]) return prev;
-              const next = { ...prev };
-              delete next[msg.userId];
-              return next;
-            });
-          },
+          (p) => received(messageFromRow(p.new)),
         )
         // DELETE events can't be filtered by column; with RLS they carry only the primary key.
         .on("postgres_changes", { event: "DELETE", schema: DB_SCHEMA, table: "chat_messages" }, (p) => {
@@ -146,8 +165,11 @@ export function useChatRoom(roomId: number | null, me: ChatUser) {
       const channel = channelRef.current;
       channelRef.current = null;
       if (channel) void supabase.removeChannel(channel);
+      const live = liveRef.current;
+      liveRef.current = null;
+      if (live) void supabase.removeChannel(live);
     };
-  }, [roomId, fetchLatest]);
+  }, [roomId, temporary, fetchLatest]);
 
   // Re-announce presence when the display name changes.
   useEffect(() => {

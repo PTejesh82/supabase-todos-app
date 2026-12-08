@@ -86,6 +86,8 @@ export interface ChatRoom {
   name: string;
   createdAt: string;
   requiresApproval: boolean;
+  /** Messages aren't stored: delivered live only, gone on refresh */
+  temporary: boolean;
   access: ChatRoomAccess;
   /** Waiting join requests (owner only) */
   pendingRequests: number;
@@ -104,7 +106,8 @@ export interface ChatMessagePage { items: ChatMessage[]; hasMore: boolean }
 
 export const chatApi = {
   rooms: () => request<ChatRoom[]>("/chat/rooms"),
-  createRoom: (name: string) => request<ChatRoom>("/chat/rooms", { method: "POST", body: JSON.stringify({ name }) }),
+  createRoom: (name: string, temporary = false) =>
+    request<ChatRoom>("/chat/rooms", { method: "POST", body: JSON.stringify({ name, temporary }) }),
   /** Latest messages (oldest first). Pass `before` (a message id) to page backwards. */
   messages: (roomId: number, before?: number, limit = 50) =>
     request<ChatMessagePage>(`/chat/rooms/${roomId}/messages?limit=${limit}${before ? `&before=${before}` : ""}`),

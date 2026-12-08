@@ -78,8 +78,8 @@ export function useRooms(myUserId: string, onNotice: (message: string) => void) 
     };
   }, [load, myUserId]);
 
-  const createRoom = useCallback(async (name: string) => {
-    const room = await chatApi.createRoom(name);
+  const createRoom = useCallback(async (name: string, temporary = false) => {
+    const room = await chatApi.createRoom(name, temporary);
     setRooms((prev) => upsert(prev, room));
     return room;
   }, []);

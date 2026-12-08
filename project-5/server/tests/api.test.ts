@@ -347,6 +347,35 @@ describe("chat room approval", () => {
     expect(retry.body.access).toBe("pending");
   });
 
+  it("temporary rooms deliver messages without storing them", async () => {
+    const res = await request(app)
+      .post("/api/chat/rooms")
+      .set(auth())
+      .send({ name: `test-${randomUUID().slice(0, 8)}`, temporary: true });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ access: "owner", temporary: true, requiresApproval: true });
+    const roomId = res.body.id as number;
+    roomIds.push(roomId);
+
+    // Normal rooms stay stored
+    expect(await accessIn(roomIds[0]!, auth())).toMatchObject({ temporary: false });
+
+    const sent = await request(app).post(`/api/chat/rooms/${roomId}/messages`).set(auth()).send({ body: "  gone soon  " });
+    expect(sent.status).toBe(201);
+    expect(sent.body).toMatchObject({ roomId, userId, body: "gone soon" });
+    expect(sent.body.authorName).not.toContain("@");
+
+    // Nothing stored, nothing to list or delete
+    expect(await prisma.chatMessage.count({ where: { roomId } })).toBe(0);
+    const list = await request(app).get(`/api/chat/rooms/${roomId}/messages`).set(auth());
+    expect(list.body).toEqual({ items: [], hasMore: false });
+    expect((await request(app).delete(`/api/chat/messages/${sent.body.id}`).set(auth())).status).toBe(404);
+
+    // Same membership rules as any other room
+    const outsider = await request(app).post(`/api/chat/rooms/${roomId}/messages`).set(asOther()).send({ body: "hi" });
+    expect(outsider.status).toBe(403);
+  });
+
   it("returns 404 for unknown rooms and requests", async () => {
     expect((await request(app).post("/api/chat/rooms/999999/join").set(asOther())).status).toBe(404);
     const roomId = await newRoom();

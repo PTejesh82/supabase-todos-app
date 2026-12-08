@@ -70,6 +70,8 @@ model ChatRoom {
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   /// false = anyone signed in can chat (#general); true = the owner approves each member
   requiresApproval Boolean          @default(true) @map("requires_approval")
+  /// true = messages are never stored: they're delivered live over Realtime and vanish on refresh
+  temporary        Boolean          @default(false)
   messages         ChatMessage[]
   members          ChatRoomMember[]
 

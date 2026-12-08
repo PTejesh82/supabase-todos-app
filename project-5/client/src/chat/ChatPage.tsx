@@ -12,6 +12,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   IconButton,
   List,
   ListItem,
@@ -21,6 +22,7 @@ import {
   Paper,
   Select,
   Snackbar,
+  Switch,
   TextField,
   Tooltip,
   Typography,
@@ -30,6 +32,7 @@ import Edit from "@mui/icons-material/Edit";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import HourglassEmpty from "@mui/icons-material/HourglassEmpty";
 import PersonAddAlt from "@mui/icons-material/PersonAddAlt";
+import TimerOutlined from "@mui/icons-material/TimerOutlined";
 import { useAuth } from "../auth/AuthProvider";
 import { supabase } from "../supabase";
 import { canChatIn, chatApi, type ChatJoinRequest, type ChatRoom } from "../api";
@@ -65,8 +68,23 @@ function typingText(names: string[]) {
   return "Several people are typing…";
 }
 
+const TEMPORARY_HINT = "Temporary: messages aren't saved. They disappear when you refresh or leave the room.";
+
 /** Small marker next to a room name: lock, pending, or the owner's request count. */
 function RoomMarker({ room }: { room: ChatRoom }) {
+  return (
+    <>
+      {room.temporary && (
+        <Tooltip title={TEMPORARY_HINT}>
+          <TimerOutlined fontSize="small" color="action" />
+        </Tooltip>
+      )}
+      <AccessMarker room={room} />
+    </>
+  );
+}
+
+function AccessMarker({ room }: { room: ChatRoom }) {
   if (room.access === "owner" && room.pendingRequests > 0) {
     return (
       <Tooltip title={`${room.pendingRequests} join request${room.pendingRequests > 1 ? "s" : ""}`}>
@@ -115,7 +133,7 @@ export default function ChatPage() {
   const room = rooms.find((r) => r.id === roomId) ?? null;
   const canChat = room ? canChatIn(room) : false;
   // Only load and subscribe to rooms the user may use; the server and Realtime refuse the rest.
-  const chat = useChatRoom(room && canChat ? room.id : null, me);
+  const chat = useChatRoom(room && canChat ? room.id : null, me, room?.temporary ?? false);
 
   const handleDelete = async (id: number) => {
     try {
@@ -209,6 +227,11 @@ export default function ChatPage() {
           <Typography variant="h6" fontWeight={700} noWrap sx={{ flex: 1, display: { xs: "none", md: "block" } }}>
             {room ? `# ${room.name}` : "Chat"}
           </Typography>
+          {room?.temporary && (
+            <Tooltip title={TEMPORARY_HINT}>
+              <Chip size="small" icon={<TimerOutlined />} label="Temporary" variant="outlined" />
+            </Tooltip>
+          )}
           {room?.access === "owner" && room.requiresApproval && (
             <Button
               size="small"
@@ -259,9 +282,11 @@ export default function ChatPage() {
             <Box>
               <Typography variant="h6">Welcome to #{room.name}</Typography>
               <Typography color="text.secondary">
-                {room.access === "owner" && room.requiresApproval
-                  ? "Only people you approve can read and post here. Say hello!"
-                  : "No messages yet. Say hello!"}
+                {room.temporary
+                  ? "Messages here aren't saved. Only people with the room open see them, and they disappear when you refresh or leave."
+                  : room.access === "owner" && room.requiresApproval
+                    ? "Only people you approve can read and post here. Say hello!"
+                    : "No messages yet. Say hello!"}
               </Typography>
             </Box>
           </Box>
@@ -272,7 +297,7 @@ export default function ChatPage() {
             hasMore={chat.hasMore}
             loadingOlder={chat.loadingOlder}
             onLoadOlder={() => void chat.loadOlder()}
-            onDelete={(id) => void handleDelete(id)}
+            onDelete={room?.temporary ? undefined : (id) => void handleDelete(id)}
           />
         )}
 
@@ -289,8 +314,8 @@ export default function ChatPage() {
       <NewRoomDialog
         open={newRoomOpen}
         onClose={() => setNewRoomOpen(false)}
-        onCreate={async (name) => {
-          const created = await createRoom(name);
+        onCreate={async (name, temporary) => {
+          const created = await createRoom(name, temporary);
           setRoomId(created.id);
           setNewRoomOpen(false);
         }}
@@ -452,8 +477,13 @@ function JoinRequestsDialog(props: {
   );
 }
 
-function NewRoomDialog(props: { open: boolean; onClose: () => void; onCreate: (name: string) => Promise<void> }) {
+function NewRoomDialog(props: {
+  open: boolean;
+  onClose: () => void;
+  onCreate: (name: string, temporary: boolean) => Promise<void>;
+}) {
   const [name, setName] = useState("");
+  const [temporary, setTemporary] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const slug = name.replace(/-$/, "");
@@ -464,8 +494,9 @@ function NewRoomDialog(props: { open: boolean; onClose: () => void; onCreate: (n
     if (!valid) return;
     setBusy(true);
     try {
-      await props.onCreate(slug);
+      await props.onCreate(slug, temporary);
       setName("");
+      setTemporary(false);
       setError(null);
     } catch (err) {
       setError(errorText(err));
@@ -493,6 +524,19 @@ function NewRoomDialog(props: { open: boolean; onClose: () => void; onCreate: (n
               "Lowercase letters, numbers and dashes. Everyone sees the room and can ask to join; you approve who gets in."
             }
             slotProps={{ input: { startAdornment: <Typography sx={{ mr: 0.5 }}>#</Typography> } }}
+          />
+          <FormControlLabel
+            sx={{ mt: 1, alignItems: "flex-start" }}
+            control={<Switch checked={temporary} onChange={(e) => setTemporary(e.target.checked)} sx={{ mt: -0.5 }} />}
+            label={
+              <Box>
+                <Typography variant="body2">Temporary messages</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Nothing is saved. Only people with the room open see messages, and they disappear on refresh.
+                  Can't be changed later.
+                </Typography>
+              </Box>
+            }
           />
         </DialogContent>
         <DialogActions>

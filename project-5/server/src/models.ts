@@ -106,6 +106,8 @@ export interface ChatRoomDto {
   name: string;
   createdAt: Date;
   requiresApproval: boolean;
+  /** Messages aren't stored: they're delivered live and vanish on refresh or when leaving the room */
+  temporary: boolean;
   access: ChatRoomAccess;
   /** Join requests waiting for a decision (only counted for the owner, else 0) */
   pendingRequests: number;
@@ -126,6 +128,8 @@ export interface CreateChatRoomRequest {
    * @pattern ^[a-z0-9]+(-[a-z0-9]+)*$
    */
   name: string;
+  /** Don't store messages: only people with the room open see them, and they vanish on refresh. Default false. */
+  temporary?: boolean;
 }
 
 export interface ChatMessageDto {

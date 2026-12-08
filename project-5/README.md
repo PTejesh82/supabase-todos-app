@@ -30,7 +30,7 @@ npx supabase status           # shows the local publishable + secret keys
 
 # 2. Server (http://localhost:4000)
 cd server
-cp .env.example .env          # paste the two local keys into SUPABASE_PUBLISHABLE_KEY / SUPABASE_SECRET_KEY (tests only)
+cp .env.example .env          # paste the two local keys into SUPABASE_PUBLISHABLE_KEY / SUPABASE_SECRET_KEY (tests, temporary rooms)
 npm install
 npx prisma migrate deploy     # part 1, schema: create tables in schema "app"
 npm run db:data               # part 2, data: #general room and room owners (safe to re-run)
@@ -241,6 +241,18 @@ browser ◄── Supabase Realtime (WebSocket, private channel "chat:room:<id>"
   API, which is why it works on Vercel's serverless functions.
 - **Missed messages:** after any (re)connect the client refetches the latest page and merges by id,
   so nothing is lost while a laptop sleeps or the network drops.
+- **Temporary rooms:** turn on **Temporary messages** when creating a room (it can't be changed
+  later; the room shows a timer icon). Its messages are **never stored**: the API checks access,
+  stamps the verified sender and broadcasts the message, and only people with the room open see
+  it. A refresh, leaving the room or a dropped connection loses it, and there is no history,
+  "load older" or delete. Same approval rules as other rooms.
+  ```
+  POST /api/chat/rooms/<id>/messages ──► API (checks access, no database write)
+      ──► Realtime Broadcast (secret key) on "chat:room:<id>:messages" ──► browsers with the room open
+  ```
+  That topic is **receive-only** for browsers (migration `20261208090000_chat_temporary_rooms`):
+  members may listen, nobody may send, so a member can't post a fake message in someone else's
+  name. Typing and presence still use the normal room channel.
 - **Display names:** messages show `user_metadata.display_name` (editable in the chat sidebar), else
   the part of the email before `@`, else `User ••1234` for phone users. Full emails and phone
   numbers are never shown to other users. A name is saved with each message, so renaming only
@@ -353,8 +365,12 @@ does **not** expose them. The only way in is through this API, which requires a 
    | `SUPABASE_URL` | `https://<ref>.supabase.co` | API: verifies user tokens |
    | `VITE_SUPABASE_URL` | `https://<ref>.supabase.co` | Client (build time) |
    | `VITE_SUPABASE_PUBLISHABLE_KEY` | The project's publishable key | Client (build time) |
+   | `SUPABASE_SECRET_KEY` | The project's **secret** key (mark it **Sensitive**) | API only: sends messages in temporary chat rooms |
 
-   Leave out `VITE_API_URL`, `CORS_ORIGIN` and `PORT`, and **never** add `SUPABASE_SECRET_KEY`.
+   Leave out `VITE_API_URL`, `CORS_ORIGIN` and `PORT`. `SUPABASE_SECRET_KEY` bypasses RLS, so it
+   must **never** get a `VITE_` prefix: Vite only puts `VITE_*` variables into the browser bundle,
+   so without the prefix it stays on the server. Without it everything works except sending in
+   temporary rooms (503).
    `VITE_*` values are baked into the client at build time: redeploy after changing them.
    `connection_limit=1` matters: each function instance has its own Prisma client, and the
    transaction pooler shares a small number of real connections between them.
