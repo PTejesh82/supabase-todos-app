@@ -23,6 +23,7 @@ import Key from "@mui/icons-material/Key";
 import { supabase } from "../supabase";
 import PhoneLogin from "./PhoneLogin";
 import MfaLogin from "./MfaLogin";
+import EmailCodeStep from "./EmailCodeStep";
 import { passkeyErrorMessage, passkeysSupported } from "./passkeys";
 
 type Mode = "signin" | "signup" | "mfa";
@@ -40,6 +41,10 @@ export default function LoginPage() {
   const [info, setInfo] = useState<string | null>(null);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyError, setPasskeyError] = useState<string | null>(null);
+  /** Set while waiting for the confirmation code of a new account (email confirmation is on). */
+  const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
+  /** Sign-in was refused because the account isn't confirmed yet: offer the code step. */
+  const [unconfirmed, setUnconfirmed] = useState(false);
 
   /** Browser shows its passkey picker; on success AuthProvider gets the session. */
   const signInWithPasskey = async () => {
@@ -60,9 +65,14 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     setInfo(null);
+    setUnconfirmed(false);
     try {
       if (mode === "signin") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error?.code === "email_not_confirmed") {
+          setUnconfirmed(true);
+          return;
+        }
         if (error) throw error;
         // AuthProvider picks up the new session and the dashboard renders.
       } else {
@@ -71,11 +81,18 @@ export default function LoginPage() {
           password,
           options: { emailRedirectTo: window.location.origin },
         });
-        if (error) throw error;
+        if (error && error.code !== "user_already_exists") throw error;
         if (!data.session) {
-          // Email confirmation is on for this project
-          setInfo("Account created. Check your email for a confirmation link, then sign in.");
-          setMode("signin");
+          if (error || data.user?.identities?.length === 0) {
+            // The email already has an account. Depending on the project's settings Supabase
+            // either says so (user_already_exists) or, to hide which emails exist, returns a
+            // user with no identities. Either way it creates nothing and sends no email.
+            setInfo("This email already has an account. Sign in with it, or use a different email.");
+            setMode("signin");
+          } else {
+            // Email confirmation is on: the email has a code to type in (see EmailCodeStep).
+            setConfirmEmail(email);
+          }
         }
       }
     } catch (err) {
@@ -140,6 +157,8 @@ export default function LoginPage() {
                 onChange={(_, v: Mode) => {
                   setMode(v);
                   setError(null);
+                  setConfirmEmail(null);
+                  setUnconfirmed(false);
                 }}
                 variant="fullWidth"
                 sx={{ mb: 3 }}
@@ -151,11 +170,31 @@ export default function LoginPage() {
 
               {mode === "mfa" ? (
                 <MfaLogin />
+              ) : confirmEmail ? (
+                <EmailCodeStep
+                  email={confirmEmail}
+                  onBack={() => {
+                    setConfirmEmail(null);
+                    setMode("signin");
+                  }}
+                />
               ) : (
 
               <Stack component="form" spacing={2} onSubmit={submit} noValidate>
                 {error && <Alert severity="error">{error}</Alert>}
                 {info && <Alert severity="success">{info}</Alert>}
+                {unconfirmed && (
+                  <Alert
+                    severity="warning"
+                    action={
+                      <Button color="inherit" size="small" onClick={() => setConfirmEmail(email)}>
+                        Enter code
+                      </Button>
+                    }
+                  >
+                    Confirm your email first, using the code we sent you.
+                  </Alert>
+                )}
                 <TextField
                   label="Email"
                   type="email"

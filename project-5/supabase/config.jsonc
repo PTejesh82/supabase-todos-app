@@ -260,7 +260,9 @@
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
+      // On, to match the cloud project. The email carries a 6-digit code (template below), which
+      // the app asks for after sign-up. Local emails land in Mailpit: http://127.0.0.1:56524
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
       "secure_password_change": false,
       // If enabled, users will need to provide their current password to change their password, unless
@@ -284,13 +286,15 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // Sign-up confirmation sends a code, not a link: mail scanners open links in new emails,
+      // which would confirm accounts without the owner. Paste the same template in the cloud
+      // dashboard: Authentication -> Emails -> Confirm signup.
+      "template": {
+        "confirmation": {
+          "subject": "Your confirmation code",
+          "content_path": "./supabase/templates/confirmation.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
