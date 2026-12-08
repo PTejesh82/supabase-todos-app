@@ -55,3 +55,35 @@ model Order {
   @@index([orderedAt])
   @@index([productId])
 }
+
+// ---------- Chat ----------
+// Snake_case names because Supabase Realtime filters and payloads use the real column names
+// (e.g. filter "room_id=eq.1"). Messages are delivered live by Realtime (postgres_changes);
+// see the migration for the publication, RLS policies and grants that make that work.
+
+model ChatRoom {
+  id        Int           @id @default(autoincrement())
+  /// Lowercase slug, e.g. "general"
+  name      String        @unique
+  /// Supabase user id of the creator (null for rooms created by migrations)
+  createdBy String?       @map("created_by") @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  messages  ChatMessage[]
+
+  @@map("chat_rooms")
+}
+
+model ChatMessage {
+  id         Int      @id @default(autoincrement())
+  roomId     Int      @map("room_id")
+  room       ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  /// Supabase user id of the author
+  userId     String   @map("user_id") @db.Uuid
+  /// Display name at the time of sending (never the email or phone number)
+  authorName String   @map("author_name")
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([roomId, id])
+  @@map("chat_messages")
+}

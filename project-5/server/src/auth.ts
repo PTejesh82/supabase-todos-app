@@ -24,6 +24,20 @@ export interface AuthUser {
   role: string;
   /** Server-controlled metadata (set via the admin API / SQL), safe to use for authorization */
   appMetadata: Record<string, unknown>;
+  /** User-editable metadata (supabase.auth.updateUser). Never use it for authorization. */
+  userMetadata: Record<string, unknown>;
+}
+
+/**
+ * Name shown to other users (chat). Never exposes a full email address or phone number:
+ * user_metadata.display_name if set, else the part of the email before "@", else "User ••1234".
+ */
+export function displayName(user: AuthUser): string {
+  const custom = user.userMetadata.display_name;
+  if (typeof custom === "string" && custom.trim()) return custom.trim().slice(0, 40);
+  if (user.email) return user.email.split("@")[0].slice(0, 40);
+  if (user.phone) return `User ••${user.phone.slice(-4)}`;
+  return "User";
 }
 
 export type AuthenticatedRequest = Request & { user: AuthUser };
@@ -50,6 +64,7 @@ export async function verifySupabaseToken(token: string): Promise<AuthUser> {
     phone: typeof payload.phone === "string" && payload.phone ? payload.phone : undefined,
     role: String(payload.role ?? ""),
     appMetadata: (payload.app_metadata as Record<string, unknown>) ?? {},
+    userMetadata: (payload.user_metadata as Record<string, unknown>) ?? {},
   };
 }
 

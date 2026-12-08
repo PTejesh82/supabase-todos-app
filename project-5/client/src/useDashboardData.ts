@@ -21,8 +21,11 @@ export interface DashboardData {
   orders: Paged<Order>;
 }
 
-/** Loads every dashboard dataset in parallel. `reload()` refetches after a change. */
-export function useDashboardData(months: number) {
+/**
+ * Loads every dashboard dataset in parallel. `reload()` refetches after a change.
+ * Nothing is fetched while `enabled` is false (e.g. the chat tab is open).
+ */
+export function useDashboardData(months: number, enabled = true) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -49,8 +52,8 @@ export function useDashboardData(months: number) {
   }, [months]);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    if (enabled) void reload();
+  }, [reload, enabled]);
 
   return { data, error, loading, reload };
 }

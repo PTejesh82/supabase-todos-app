@@ -158,3 +158,88 @@ describe("orders", () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe("chat", () => {
+  let roomId: number;
+
+  it("lists rooms, including the default #general", async () => {
+    const res = await request(app).get("/api/chat/rooms").set(auth());
+    expect(res.status).toBe(200);
+    const general = res.body.find((r: { name: string }) => r.name === "general");
+    expect(general).toBeDefined();
+    roomId = general.id;
+  });
+
+  it("requires a token", async () => {
+    const res = await request(app).get("/api/chat/rooms");
+    expect(res.status).toBe(401);
+  });
+
+  it("sends, lists, pages and deletes messages", async () => {
+    const sent = await request(app)
+      .post(`/api/chat/rooms/${roomId}/messages`)
+      .set(auth())
+      .send({ body: "  hello from the tests  " });
+    expect(sent.status).toBe(201);
+    expect(sent.body).toMatchObject({ roomId, userId, body: "hello from the tests" });
+    // Display name comes from the token, never the full email address
+    expect(sent.body.authorName).not.toContain("@");
+
+    const second = await request(app).post(`/api/chat/rooms/${roomId}/messages`).set(auth()).send({ body: "second" });
+
+    const latest = await request(app).get(`/api/chat/rooms/${roomId}/messages?limit=1`).set(auth());
+    expect(latest.status).toBe(200);
+    expect(latest.body.items.map((m: { id: number }) => m.id)).toEqual([second.body.id]);
+    expect(latest.body.hasMore).toBe(true);
+
+    const older = await request(app)
+      .get(`/api/chat/rooms/${roomId}/messages?limit=1&before=${second.body.id}`)
+      .set(auth());
+    expect(older.body.items[0].id).toBe(sent.body.id);
+
+    for (const id of [sent.body.id, second.body.id]) {
+      const del = await request(app).delete(`/api/chat/messages/${id}`).set(auth());
+      expect(del.status).toBe(204);
+    }
+    const gone = await request(app).delete(`/api/chat/messages/${sent.body.id}`).set(auth());
+    expect(gone.status).toBe(404);
+  });
+
+  it("rejects empty, too long and unknown-field messages", async () => {
+    const url = `/api/chat/rooms/${roomId}/messages`;
+    expect((await request(app).post(url).set(auth()).send({ body: "   " })).status).toBe(422);
+    expect((await request(app).post(url).set(auth()).send({ body: "x".repeat(2001) })).status).toBe(422);
+    expect((await request(app).post(url).set(auth()).send({ body: "hi", userId: randomUUID() })).status).toBe(422);
+  });
+
+  it("returns 404 for an unknown room", async () => {
+    const res = await request(app).post("/api/chat/rooms/999999/messages").set(auth()).send({ body: "hi" });
+    expect(res.status).toBe(404);
+  });
+
+  it("only lets authors delete their own messages", async () => {
+    const other = await prisma.chatMessage.create({
+      data: { roomId, userId: randomUUID(), authorName: "someone-else", body: "not yours" },
+    });
+    try {
+      const res = await request(app).delete(`/api/chat/messages/${other.id}`).set(auth());
+      expect(res.status).toBe(403);
+    } finally {
+      await prisma.chatMessage.delete({ where: { id: other.id } });
+    }
+  });
+
+  it("creates rooms with valid, unique names", async () => {
+    const name = `test-${randomUUID().slice(0, 8)}`;
+    const created = await request(app).post("/api/chat/rooms").set(auth()).send({ name });
+    expect(created.status).toBe(201);
+    try {
+      const dup = await request(app).post("/api/chat/rooms").set(auth()).send({ name });
+      expect(dup.status).toBe(409);
+      const bad = await request(app).post("/api/chat/rooms").set(auth()).send({ name: "Bad Name!" });
+      expect(bad.status).toBe(422);
+    } finally {
+      await prisma.chatRoom.delete({ where: { id: created.body.id } });
+    }
+  });
+});

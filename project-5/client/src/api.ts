@@ -76,3 +76,27 @@ export const monthLabel = (yyyyMm: string) => {
   const [y, m] = yyyyMm.split("-").map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short", year: "2-digit" });
 };
+
+// ---------- Chat ----------
+
+export interface ChatRoom { id: number; name: string; createdAt: string }
+export interface ChatMessage {
+  id: number;
+  roomId: number;
+  userId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+export interface ChatMessagePage { items: ChatMessage[]; hasMore: boolean }
+
+export const chatApi = {
+  rooms: () => request<ChatRoom[]>("/chat/rooms"),
+  createRoom: (name: string) => request<ChatRoom>("/chat/rooms", { method: "POST", body: JSON.stringify({ name }) }),
+  /** Latest messages (oldest first). Pass `before` (a message id) to page backwards. */
+  messages: (roomId: number, before?: number, limit = 50) =>
+    request<ChatMessagePage>(`/chat/rooms/${roomId}/messages?limit=${limit}${before ? `&before=${before}` : ""}`),
+  send: (roomId: number, body: string) =>
+    request<ChatMessage>(`/chat/rooms/${roomId}/messages`, { method: "POST", body: JSON.stringify({ body }) }),
+  deleteMessage: (id: number) => request<void>(`/chat/messages/${id}`, { method: "DELETE" }),
+};

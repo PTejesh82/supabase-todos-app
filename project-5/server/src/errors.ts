@@ -11,6 +11,18 @@ export class NotFoundError extends HttpError {
   }
 }
 
+export class ForbiddenError extends HttpError {
+  constructor(message = "You do not have permission to do this") {
+    super(403, message);
+  }
+}
+
+export class ConflictError extends HttpError {
+  constructor(message = "Already exists") {
+    super(409, message);
+  }
+}
+
 /** Shape of every error response body. */
 export interface ErrorResponse {
   message: string;

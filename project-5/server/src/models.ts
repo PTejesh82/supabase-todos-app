@@ -86,3 +86,46 @@ export interface HealthStatus {
   database: "up" | "down";
   time: Date;
 }
+
+// ---------- Chat ----------
+
+export interface ChatRoomDto {
+  id: number;
+  name: string;
+  createdAt: Date;
+}
+
+export interface CreateChatRoomRequest {
+  /**
+   * Lowercase letters, digits and single dashes, e.g. "sales-team".
+   * @minLength 2
+   * @maxLength 32
+   * @pattern ^[a-z0-9]+(-[a-z0-9]+)*$
+   */
+  name: string;
+}
+
+export interface ChatMessageDto {
+  id: number;
+  roomId: number;
+  /** Supabase user id of the author */
+  userId: string;
+  authorName: string;
+  body: string;
+  createdAt: Date;
+}
+
+export interface ChatMessagePage {
+  /** Oldest first */
+  items: ChatMessageDto[];
+  /** True if there are older messages (pass the first item's id as `before`) */
+  hasMore: boolean;
+}
+
+export interface SendChatMessageRequest {
+  /**
+   * @minLength 1
+   * @maxLength 2000
+   */
+  body: string;
+}
