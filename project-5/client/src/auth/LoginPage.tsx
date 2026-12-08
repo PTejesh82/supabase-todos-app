@@ -22,9 +22,10 @@ import Insights from "@mui/icons-material/Insights";
 import Key from "@mui/icons-material/Key";
 import { supabase } from "../supabase";
 import PhoneLogin from "./PhoneLogin";
+import MfaLogin from "./MfaLogin";
 import { passkeyErrorMessage, passkeysSupported } from "./passkeys";
 
-type Mode = "signin" | "signup";
+type Mode = "signin" | "signup" | "mfa";
 type Method = "email" | "phone";
 const MIN_PASSWORD = 6;
 
@@ -102,7 +103,13 @@ export default function LoginPage() {
               Sales Dashboard
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              {method === "phone" ? "Sign in with a code sent to your phone" : mode === "signin" ? "Sign in to continue" : "Create an account"}
+              {method === "phone"
+                ? "Sign in with a code sent to your phone"
+                : mode === "signin"
+                  ? "Sign in to continue"
+                  : mode === "mfa"
+                    ? "Sign in with your authenticator app code"
+                    : "Create an account"}
             </Typography>
           </Stack>
 
@@ -139,7 +146,12 @@ export default function LoginPage() {
               >
                 <Tab value="signin" label="Sign in" />
                 <Tab value="signup" label="Sign up" />
+                <Tab value="mfa" label="MFA" />
               </Tabs>
+
+              {mode === "mfa" ? (
+                <MfaLogin />
+              ) : (
 
               <Stack component="form" spacing={2} onSubmit={submit} noValidate>
                 {error && <Alert severity="error">{error}</Alert>}
@@ -186,6 +198,7 @@ export default function LoginPage() {
                   {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
                 </Button>
               </Stack>
+              )}
             </>
           )}
 

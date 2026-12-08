@@ -119,6 +119,35 @@ A passkey belongs to one **relying party ID** (a domain) and only works there:
   - Moving to a custom domain later means passkeys made on the `vercel.app` host stop working
     there; users add new ones. Set up the custom domain first if you plan one.
 
+### Two-step verification (MFA tab)
+
+Optional sign-in with an authenticator app (TOTP: Google Authenticator, Microsoft Authenticator,
+1Password…). The normal **Sign in** tab is unchanged; MFA is an extra tab, not a requirement.
+
+1. **Set up** (while signed in): shield icon in the top bar → **Set up authenticator app** → scan
+   the QR code (or type the key) → enter the 6-digit code to confirm. The dialog also lists and
+   removes apps.
+2. **Sign in**: login page → **MFA** tab → email + password + current 6-digit code.
+
+How the MFA tab works (`client/src/auth/MfaLogin.tsx`): it signs in on a separate in-memory client,
+verifies the code there (session upgraded to `aal2`), and only then hands the session to the app
+with `setSession()`. A wrong code never signs anyone in, and the half-finished session is revoked.
+
+| | Session level | Notes |
+|---|---|---|
+| Sign in tab (password), phone, passkey | `aal1` | Works for every account, with or without an app set up |
+| MFA tab (password + code) | `aal2` | Needs an authenticator app set up |
+
+- **Removing an app needs `aal2`:** Supabase refuses it from a password-only session, so someone who
+  only knows the password can't turn it off. Sign in on the MFA tab first.
+- **Not enforced:** because the Sign in tab still works with just a password, this adds a stronger
+  sign-in option but doesn't stop password-only sign-in. Enforcing it (requiring `aal2` for users
+  with an app, in the API and RLS) would be a separate change.
+- **Lost phone:** there are no backup codes. Set up the app on two devices, or an admin removes the
+  factor (Dashboard → Authentication → Users → user → MFA factors) so the user can set it up again.
+- **Local:** enabled in `supabase/config.jsonc` (`auth.mfa.totp`). **Cloud:** Authentication →
+  Multi-Factor → **TOTP (App Authenticator)** must be enabled (it is by default).
+
 ## API
 
 | Method | Path | Auth | Description |

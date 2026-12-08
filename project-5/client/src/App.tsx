@@ -25,6 +25,7 @@ import Receipt from "@mui/icons-material/Receipt";
 import Inventory2 from "@mui/icons-material/Inventory2";
 import Logout from "@mui/icons-material/Logout";
 import Key from "@mui/icons-material/Key";
+import Shield from "@mui/icons-material/Shield";
 import { api, currency } from "./api";
 import { useAuth } from "./auth/AuthProvider";
 import { useDashboardData } from "./useDashboardData";
@@ -41,6 +42,7 @@ import RecentOrdersTable from "./components/RecentOrdersTable";
 import NewOrderDialog from "./components/NewOrderDialog";
 import ChatPage from "./chat/ChatPage";
 import PasskeysDialog from "./auth/PasskeysDialog";
+import MfaDialog from "./auth/MfaDialog";
 
 type View = "dashboard" | "chat";
 const viewFromHash = (): View => (window.location.hash === "#chat" ? "chat" : "dashboard");
@@ -64,6 +66,7 @@ export default function App() {
   const { data, error, loading, reload } = useDashboardData(months, view === "dashboard");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [passkeysOpen, setPasskeysOpen] = useState(false);
+  const [mfaOpen, setMfaOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const handleDelete = async (id: number) => {
@@ -108,6 +111,11 @@ export default function App() {
           >
             {userLabel}
           </Typography>
+          <Tooltip title="Two-step verification">
+            <IconButton onClick={() => setMfaOpen(true)} aria-label="Two-step verification">
+              <Shield />
+            </IconButton>
+          </Tooltip>
           <Tooltip title="Passkeys">
             <IconButton onClick={() => setPasskeysOpen(true)} aria-label="Passkeys">
               <Key />
@@ -237,6 +245,7 @@ export default function App() {
       )}
 
       <PasskeysDialog open={passkeysOpen} onClose={() => setPasskeysOpen(false)} />
+      <MfaDialog open={mfaOpen} onClose={() => setMfaOpen(false)} />
 
       <Snackbar
         open={toast !== null}
