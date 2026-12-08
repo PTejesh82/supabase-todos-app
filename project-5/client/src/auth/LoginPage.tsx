@@ -48,7 +48,7 @@ export default function LoginPage() {
       const { error } = await supabase.auth.signInWithPasskey();
       if (error) throw error;
     } catch (err) {
-      setPasskeyError(passkeyErrorMessage(err));
+      setPasskeyError(passkeyErrorMessage(err, "signin"));
     } finally {
       setPasskeyBusy(false);
     }

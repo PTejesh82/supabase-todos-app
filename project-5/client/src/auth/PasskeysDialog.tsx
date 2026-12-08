@@ -52,12 +52,13 @@ export default function PasskeysDialog({ open, onClose }: { open: boolean; onClo
     setInfo(null);
     try {
       // Opens the browser / OS prompt (Face ID, Touch ID, Windows Hello, security key...).
-      const { error: regError } = await supabase.auth.registerPasskey();
+      const { data, error: regError } = await supabase.auth.registerPasskey();
       if (regError) throw regError;
+      if (!data) throw new Error("Supabase didn't confirm the new passkey. Please try again.");
       setInfo("Passkey added. Next time, choose “Sign in with a passkey”.");
       await load();
     } catch (e) {
-      const message = passkeyErrorMessage(e);
+      const message = passkeyErrorMessage(e, "add");
       if (message) setError(message);
     } finally {
       setBusy(null);
