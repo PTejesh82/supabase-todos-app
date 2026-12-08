@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   CardContent,
+  Divider,
   IconButton,
   InputAdornment,
   Stack,
@@ -18,8 +19,10 @@ import {
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import Insights from "@mui/icons-material/Insights";
+import Key from "@mui/icons-material/Key";
 import { supabase } from "../supabase";
 import PhoneLogin from "./PhoneLogin";
+import { passkeyErrorMessage, passkeysSupported } from "./passkeys";
 
 type Mode = "signin" | "signup";
 type Method = "email" | "phone";
@@ -34,6 +37,22 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyError, setPasskeyError] = useState<string | null>(null);
+
+  /** Browser shows its passkey picker; on success AuthProvider gets the session. */
+  const signInWithPasskey = async () => {
+    setPasskeyBusy(true);
+    setPasskeyError(null);
+    try {
+      const { error } = await supabase.auth.signInWithPasskey();
+      if (error) throw error;
+    } catch (err) {
+      setPasskeyError(passkeyErrorMessage(err));
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -167,6 +186,34 @@ export default function LoginPage() {
                   {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
                 </Button>
               </Stack>
+            </>
+          )}
+
+          {passkeysSupported() && (
+            <>
+              <Divider sx={{ my: 3 }}>
+                <Typography variant="caption" color="text.secondary">
+                  or
+                </Typography>
+              </Divider>
+              {passkeyError && (
+                <Alert severity="error" sx={{ mb: 2 }}>
+                  {passkeyError}
+                </Alert>
+              )}
+              <Button
+                fullWidth
+                variant="outlined"
+                size="large"
+                startIcon={<Key />}
+                onClick={() => void signInWithPasskey()}
+                disabled={passkeyBusy}
+              >
+                {passkeyBusy ? "Waiting for your device…" : "Sign in with a passkey"}
+              </Button>
+              <Typography variant="caption" color="text.secondary" display="block" textAlign="center" sx={{ mt: 1 }}>
+                Add a passkey from the key icon after signing in.
+              </Typography>
             </>
           )}
         </CardContent>

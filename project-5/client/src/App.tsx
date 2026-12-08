@@ -24,6 +24,7 @@ import ShoppingCart from "@mui/icons-material/ShoppingCart";
 import Receipt from "@mui/icons-material/Receipt";
 import Inventory2 from "@mui/icons-material/Inventory2";
 import Logout from "@mui/icons-material/Logout";
+import Key from "@mui/icons-material/Key";
 import { api, currency } from "./api";
 import { useAuth } from "./auth/AuthProvider";
 import { useDashboardData } from "./useDashboardData";
@@ -39,6 +40,7 @@ import {
 import RecentOrdersTable from "./components/RecentOrdersTable";
 import NewOrderDialog from "./components/NewOrderDialog";
 import ChatPage from "./chat/ChatPage";
+import PasskeysDialog from "./auth/PasskeysDialog";
 
 type View = "dashboard" | "chat";
 const viewFromHash = (): View => (window.location.hash === "#chat" ? "chat" : "dashboard");
@@ -61,6 +63,7 @@ export default function App() {
   const [months, setMonths] = useState(12);
   const { data, error, loading, reload } = useDashboardData(months, view === "dashboard");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [passkeysOpen, setPasskeysOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const handleDelete = async (id: number) => {
@@ -105,6 +108,11 @@ export default function App() {
           >
             {userLabel}
           </Typography>
+          <Tooltip title="Passkeys">
+            <IconButton onClick={() => setPasskeysOpen(true)} aria-label="Passkeys">
+              <Key />
+            </IconButton>
+          </Tooltip>
           <Tooltip title="Sign out">
             <IconButton onClick={() => void signOut()} aria-label="Sign out">
               <Logout />
@@ -227,6 +235,8 @@ export default function App() {
           }}
         />
       )}
+
+      <PasskeysDialog open={passkeysOpen} onClose={() => setPasskeysOpen(false)} />
 
       <Snackbar
         open={toast !== null}

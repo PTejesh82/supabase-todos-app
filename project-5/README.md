@@ -92,6 +92,33 @@ signs the user in. A new number is signed up automatically. Phone users have no 
   provider (Twilio, MessageBird, Vonage or Textlocal) with your account's credentials. Real SMS costs
   money per message. In the same screen you can add test numbers with fixed codes for demos.
 
+### Passkeys
+
+Users can sign in with Face ID, Touch ID, Windows Hello, a phone or a security key instead of a
+password. Supabase Auth runs the WebAuthn ceremony; the browser keeps the private key and Supabase
+stores only the public key. Passkey sign-ins produce a normal session, so the API, dashboard and chat
+need no changes.
+
+1. **Add one** (while signed in): key icon in the top bar → **Add a passkey** → confirm on the device.
+   The same dialog lists passkeys (with last use) and removes them.
+2. **Sign in**: login page → **Sign in with a passkey** → pick it in the browser prompt.
+
+Code: `client/src/auth/passkeys.ts` (support check, error messages), `PasskeysDialog.tsx`,
+`LoginPage.tsx`. A user cancelling the browser prompt shows no error.
+
+A passkey belongs to one **relying party ID** (a domain) and only works there:
+
+- **Local:** enabled in `supabase/config.jsonc` with RP ID `localhost` and origin
+  `http://localhost:5173`. Open the app at `localhost`, not `127.0.0.1`. Restart the stack after
+  changing it.
+- **Cloud:** Dashboard → Authentication → **Passkeys** (enable) and its WebAuthn settings:
+  display name e.g. `Sales Dashboard`, **RP ID** = your exact host, e.g. `project-5-xyz.vercel.app`,
+  **origins** = `https://project-5-xyz.vercel.app`.
+  - `vercel.app` is a public suffix, so the RP ID must be your full Vercel host. Passkeys then don't
+    work on preview URLs (different hosts).
+  - Moving to a custom domain later means passkeys made on the `vercel.app` host stop working
+    there; users add new ones. Set up the custom domain first if you plan one.
+
 ## API
 
 | Method | Path | Auth | Description |
