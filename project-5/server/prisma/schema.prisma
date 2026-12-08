@@ -1,5 +1,5 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
   // "native" for local dev; rhel-openssl-3.0.x is the Linux image Vercel functions run on.
   binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
@@ -62,15 +62,47 @@ model Order {
 // see the migration for the publication, RLS policies and grants that make that work.
 
 model ChatRoom {
-  id        Int           @id @default(autoincrement())
+  id               Int              @id @default(autoincrement())
   /// Lowercase slug, e.g. "general"
-  name      String        @unique
+  name             String           @unique
   /// Supabase user id of the creator (null for rooms created by migrations)
-  createdBy String?       @map("created_by") @db.Uuid
-  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  messages  ChatMessage[]
+  createdBy        String?          @map("created_by") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// false = anyone signed in can chat (#general); true = the owner approves each member
+  requiresApproval Boolean          @default(true) @map("requires_approval")
+  messages         ChatMessage[]
+  members          ChatRoomMember[]
 
   @@map("chat_rooms")
+}
+
+enum ChatMemberRole {
+  OWNER
+  MEMBER
+}
+
+enum ChatMemberStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+/// Who may use an approval-required room. A join request is a PENDING row; the owner approves or
+/// declines it. RLS and Realtime channel policies read this table (see the membership migration).
+model ChatRoomMember {
+  roomId     Int              @map("room_id")
+  room       ChatRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId     String           @map("user_id") @db.Uuid
+  role       ChatMemberRole   @default(MEMBER)
+  status     ChatMemberStatus @default(PENDING)
+  /// Display name when the request was made, shown to the owner
+  memberName String           @map("member_name")
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([roomId, userId])
+  @@index([userId])
+  @@map("chat_room_members")
 }
 
 model ChatMessage {

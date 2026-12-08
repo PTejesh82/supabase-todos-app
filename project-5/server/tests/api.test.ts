@@ -243,3 +243,114 @@ describe("chat", () => {
     }
   });
 });
+
+describe("chat room approval", () => {
+  // A second user who asks to join rooms owned by the main test user.
+  let otherId: string;
+  let otherToken: string;
+  const asOther = () => ({ Authorization: `Bearer ${otherToken}` });
+  const roomIds: number[] = [];
+
+  beforeAll(async () => {
+    const email = `test-${randomUUID()}@example.test`;
+    const password = `pw-${randomUUID()}`;
+    const created = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { display_name: "Requester Test" },
+    });
+    if (created.error) throw created.error;
+    otherId = created.data.user.id;
+    const signedIn = await publicClient.auth.signInWithPassword({ email, password });
+    if (signedIn.error) throw signedIn.error;
+    otherToken = signedIn.data.session.access_token;
+  });
+
+  afterAll(async () => {
+    if (roomIds.length) await prisma.chatRoom.deleteMany({ where: { id: { in: roomIds } } });
+    if (otherId) await admin.auth.admin.deleteUser(otherId);
+  });
+
+  async function newRoom() {
+    const res = await request(app).post("/api/chat/rooms").set(auth()).send({ name: `test-${randomUUID().slice(0, 8)}` });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ access: "owner", requiresApproval: true });
+    roomIds.push(res.body.id);
+    return res.body.id as number;
+  }
+  const accessIn = async (roomId: number, headers: Record<string, string>) => {
+    const rooms = await request(app).get("/api/chat/rooms").set(headers);
+    return rooms.body.find((r: { id: number }) => r.id === roomId);
+  };
+
+  it("keeps #general open to everyone", async () => {
+    const general = (await request(app).get("/api/chat/rooms").set(asOther())).body.find(
+      (r: { name: string }) => r.name === "general",
+    );
+    expect(general).toMatchObject({ access: "open", requiresApproval: false });
+  });
+
+  it("shows new rooms to others, but they can't read or send until approved", async () => {
+    const roomId = await newRoom();
+    expect(await accessIn(roomId, asOther())).toMatchObject({ access: "none" });
+
+    expect((await request(app).get(`/api/chat/rooms/${roomId}/messages`).set(asOther())).status).toBe(403);
+    const send = await request(app).post(`/api/chat/rooms/${roomId}/messages`).set(asOther()).send({ body: "hi" });
+    expect(send.status).toBe(403);
+  });
+
+  it("join request -> owner approves -> requester can chat", async () => {
+    const roomId = await newRoom();
+
+    const join = await request(app).post(`/api/chat/rooms/${roomId}/join`).set(asOther());
+    expect(join.status).toBe(200);
+    expect(join.body.access).toBe("pending");
+    // Still locked while pending
+    expect((await request(app).get(`/api/chat/rooms/${roomId}/messages`).set(asOther())).status).toBe(403);
+
+    // Owner sees the request (with the display name, not the email)
+    expect(await accessIn(roomId, auth())).toMatchObject({ access: "owner", pendingRequests: 1 });
+    const requests = await request(app).get(`/api/chat/rooms/${roomId}/requests`).set(auth());
+    expect(requests.status).toBe(200);
+    expect(requests.body).toEqual([expect.objectContaining({ userId: otherId, name: "Requester Test" })]);
+
+    // Only the owner may decide
+    expect((await request(app).get(`/api/chat/rooms/${roomId}/requests`).set(asOther())).status).toBe(403);
+    const selfApprove = await request(app).post(`/api/chat/rooms/${roomId}/requests/${otherId}/approve`).set(asOther());
+    expect(selfApprove.status).toBe(403);
+
+    const approve = await request(app).post(`/api/chat/rooms/${roomId}/requests/${otherId}/approve`).set(auth());
+    expect(approve.status).toBe(204);
+    expect(await accessIn(roomId, asOther())).toMatchObject({ access: "member" });
+    expect(await accessIn(roomId, auth())).toMatchObject({ pendingRequests: 0 });
+
+    const send = await request(app).post(`/api/chat/rooms/${roomId}/messages`).set(asOther()).send({ body: "thanks!" });
+    expect(send.status).toBe(201);
+    expect((await request(app).get(`/api/chat/rooms/${roomId}/messages`).set(asOther())).body.items).toHaveLength(1);
+
+    // Already decided: nothing pending any more
+    const again = await request(app).post(`/api/chat/rooms/${roomId}/requests/${otherId}/approve`).set(auth());
+    expect(again.status).toBe(404);
+  });
+
+  it("declined requesters stay locked out and may ask again", async () => {
+    const roomId = await newRoom();
+    await request(app).post(`/api/chat/rooms/${roomId}/join`).set(asOther());
+
+    const decline = await request(app).post(`/api/chat/rooms/${roomId}/requests/${otherId}/decline`).set(auth());
+    expect(decline.status).toBe(204);
+    expect(await accessIn(roomId, asOther())).toMatchObject({ access: "declined" });
+    expect((await request(app).post(`/api/chat/rooms/${roomId}/messages`).set(asOther()).send({ body: "x" })).status).toBe(403);
+
+    const retry = await request(app).post(`/api/chat/rooms/${roomId}/join`).set(asOther());
+    expect(retry.body.access).toBe("pending");
+  });
+
+  it("returns 404 for unknown rooms and requests", async () => {
+    expect((await request(app).post("/api/chat/rooms/999999/join").set(asOther())).status).toBe(404);
+    const roomId = await newRoom();
+    expect((await request(app).post(`/api/chat/rooms/${roomId}/requests/not-a-uuid/approve`).set(auth())).status).toBe(404);
+    expect((await request(app).post(`/api/chat/rooms/${roomId}/requests/${randomUUID()}/decline`).set(auth())).status).toBe(404);
+  });
+});

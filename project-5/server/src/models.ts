@@ -89,10 +89,33 @@ export interface HealthStatus {
 
 // ---------- Chat ----------
 
+/**
+ * What the signed-in user may do in a room:
+ * - open: no approval needed (#general), anyone can chat
+ * - owner: created the room, approves join requests
+ * - member: approved by the owner
+ * - pending: asked to join, waiting for the owner
+ * - declined: the owner said no (may ask again)
+ * - none: hasn't asked to join
+ * Only open, owner and member can read or send messages.
+ */
+export type ChatRoomAccess = "open" | "owner" | "member" | "pending" | "declined" | "none";
+
 export interface ChatRoomDto {
   id: number;
   name: string;
   createdAt: Date;
+  requiresApproval: boolean;
+  access: ChatRoomAccess;
+  /** Join requests waiting for a decision (only counted for the owner, else 0) */
+  pendingRequests: number;
+}
+
+export interface ChatJoinRequestDto {
+  userId: string;
+  /** Requester's display name */
+  name: string;
+  requestedAt: Date;
 }
 
 export interface CreateChatRoomRequest {

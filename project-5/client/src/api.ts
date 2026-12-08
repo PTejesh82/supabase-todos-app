@@ -79,7 +79,19 @@ export const monthLabel = (yyyyMm: string) => {
 
 // ---------- Chat ----------
 
-export interface ChatRoom { id: number; name: string; createdAt: string }
+/** open/owner/member can chat; pending/declined/none must ask to join and be approved. */
+export type ChatRoomAccess = "open" | "owner" | "member" | "pending" | "declined" | "none";
+export interface ChatRoom {
+  id: number;
+  name: string;
+  createdAt: string;
+  requiresApproval: boolean;
+  access: ChatRoomAccess;
+  /** Waiting join requests (owner only) */
+  pendingRequests: number;
+}
+export interface ChatJoinRequest { userId: string; name: string; requestedAt: string }
+export const canChatIn = (room: ChatRoom) => room.access === "open" || room.access === "owner" || room.access === "member";
 export interface ChatMessage {
   id: number;
   roomId: number;
@@ -99,4 +111,12 @@ export const chatApi = {
   send: (roomId: number, body: string) =>
     request<ChatMessage>(`/chat/rooms/${roomId}/messages`, { method: "POST", body: JSON.stringify({ body }) }),
   deleteMessage: (id: number) => request<void>(`/chat/messages/${id}`, { method: "DELETE" }),
+  /** Ask the owner to let you in. */
+  join: (roomId: number) => request<ChatRoom>(`/chat/rooms/${roomId}/join`, { method: "POST" }),
+  /** Owner only. */
+  joinRequests: (roomId: number) => request<ChatJoinRequest[]>(`/chat/rooms/${roomId}/requests`),
+  approve: (roomId: number, userId: string) =>
+    request<void>(`/chat/rooms/${roomId}/requests/${userId}/approve`, { method: "POST" }),
+  decline: (roomId: number, userId: string) =>
+    request<void>(`/chat/rooms/${roomId}/requests/${userId}/decline`, { method: "POST" }),
 };

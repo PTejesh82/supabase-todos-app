@@ -1,14 +1,14 @@
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "../supabase";
-import type { ChatMessage, ChatRoom } from "../api";
+import type { ChatMessage } from "../api";
 
 /** Schema the chat tables live in (Prisma `?schema=app`). */
 export const DB_SCHEMA = "app";
 
 /**
- * A private Realtime channel. Topics must start with "chat:" (the RLS policies on
- * realtime.messages only let signed-in users join those). setAuth() hands Realtime the
- * current access token so it can check the policies.
+ * A private Realtime channel. The policies on realtime.messages allow "chat:rooms" to anyone
+ * signed in and "chat:room:<id>" only to people who may use that room (open room, owner or
+ * approved member). setAuth() hands Realtime the current access token so it can check them.
  */
 export async function privateChannel(topic: string, presenceKey?: string) {
   await supabase.realtime.setAuth();
@@ -24,12 +24,6 @@ export const messageFromRow = (r: Record<string, unknown>): ChatMessage => ({
   userId: String(r.user_id),
   authorName: String(r.author_name),
   body: String(r.body),
-  createdAt: String(r.created_at),
-});
-
-export const roomFromRow = (r: Record<string, unknown>): ChatRoom => ({
-  id: Number(r.id),
-  name: String(r.name),
   createdAt: String(r.created_at),
 });
 

@@ -3,6 +3,7 @@ import {
   Alert,
   Avatar,
   AvatarGroup,
+  Badge,
   Box,
   Button,
   Chip,
@@ -13,6 +14,7 @@ import {
   DialogTitle,
   IconButton,
   List,
+  ListItem,
   ListItemButton,
   ListItemText,
   MenuItem,
@@ -25,8 +27,12 @@ import {
 } from "@mui/material";
 import Add from "@mui/icons-material/Add";
 import Edit from "@mui/icons-material/Edit";
+import LockOutlined from "@mui/icons-material/LockOutlined";
+import HourglassEmpty from "@mui/icons-material/HourglassEmpty";
+import PersonAddAlt from "@mui/icons-material/PersonAddAlt";
 import { useAuth } from "../auth/AuthProvider";
 import { supabase } from "../supabase";
+import { canChatIn, chatApi, type ChatJoinRequest, type ChatRoom } from "../api";
 import { useRooms } from "./useRooms";
 import { useChatRoom, type LiveStatus } from "./useChatRoom";
 import MessageList from "./MessageList";
@@ -50,6 +56,8 @@ const STATUS: Record<LiveStatus, { label: string; color: "success" | "default" |
   offline: { label: "Reconnecting…", color: "warning" },
 };
 
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 function typingText(names: string[]) {
   if (names.length === 0) return "";
   if (names.length === 1) return `${names[0]} is typing…`;
@@ -57,14 +65,44 @@ function typingText(names: string[]) {
   return "Several people are typing…";
 }
 
+/** Small marker next to a room name: lock, pending, or the owner's request count. */
+function RoomMarker({ room }: { room: ChatRoom }) {
+  if (room.access === "owner" && room.pendingRequests > 0) {
+    return (
+      <Tooltip title={`${room.pendingRequests} join request${room.pendingRequests > 1 ? "s" : ""}`}>
+        <Chip size="small" color="primary" label={room.pendingRequests} sx={{ height: 20 }} />
+      </Tooltip>
+    );
+  }
+  if (room.access === "pending") {
+    return (
+      <Tooltip title="Waiting for the owner's approval">
+        <HourglassEmpty fontSize="small" color="action" />
+      </Tooltip>
+    );
+  }
+  if (room.access === "none" || room.access === "declined") {
+    return (
+      <Tooltip title="Ask to join to see messages">
+        <LockOutlined fontSize="small" color="action" />
+      </Tooltip>
+    );
+  }
+  return null;
+}
+
 export default function ChatPage() {
   const { user } = useAuth();
   const me = useMemo(() => ({ userId: user?.id ?? "", name: displayNameOf(user) }), [user]);
-  const { rooms, loading: roomsLoading, error: roomsError, createRoom } = useRooms();
-  const [roomId, setRoomId] = useState<number | null>(() => Number(localStorage.getItem(ROOM_KEY)) || null);
   const [toast, setToast] = useState<string | null>(null);
+  const { rooms, loading: roomsLoading, error: roomsError, createRoom, requestToJoin, reload } = useRooms(
+    me.userId,
+    setToast,
+  );
+  const [roomId, setRoomId] = useState<number | null>(() => Number(localStorage.getItem(ROOM_KEY)) || null);
   const [newRoomOpen, setNewRoomOpen] = useState(false);
   const [nameOpen, setNameOpen] = useState(false);
+  const [requestsOpen, setRequestsOpen] = useState(false);
 
   // Fall back to the first room if none is chosen or the saved one no longer exists.
   useEffect(() => {
@@ -75,21 +113,27 @@ export default function ChatPage() {
   }, [roomId]);
 
   const room = rooms.find((r) => r.id === roomId) ?? null;
-  const chat = useChatRoom(room?.id ?? null, me);
+  const canChat = room ? canChatIn(room) : false;
+  // Only load and subscribe to rooms the user may use; the server and Realtime refuse the rest.
+  const chat = useChatRoom(room && canChat ? room.id : null, me);
 
   const handleDelete = async (id: number) => {
     try {
       await chat.remove(id);
     } catch (e) {
-      setToast(e instanceof Error ? e.message : String(e));
+      setToast(errorText(e));
     }
   };
 
   const roomList = (
     <List dense disablePadding>
       {rooms.map((r) => (
-        <ListItemButton key={r.id} selected={r.id === roomId} onClick={() => setRoomId(r.id)} sx={{ borderRadius: 1 }}>
-          <ListItemText primary={`# ${r.name}`} slotProps={{ primary: { noWrap: true } }} />
+        <ListItemButton key={r.id} selected={r.id === roomId} onClick={() => setRoomId(r.id)} sx={{ borderRadius: 1, gap: 1 }}>
+          <ListItemText
+            primary={`# ${r.name}`}
+            slotProps={{ primary: { noWrap: true, color: canChatIn(r) ? "text.primary" : "text.secondary" } }}
+          />
+          <RoomMarker room={r} />
         </ListItemButton>
       ))}
     </List>
@@ -149,8 +193,9 @@ export default function ChatPage() {
               inputProps={{ "aria-label": "Room" }}
             >
               {rooms.map((r) => (
-                <MenuItem key={r.id} value={r.id}>
+                <MenuItem key={r.id} value={r.id} sx={{ gap: 1 }}>
                   # {r.name}
+                  <RoomMarker room={r} />
                 </MenuItem>
               ))}
             </Select>
@@ -164,7 +209,21 @@ export default function ChatPage() {
           <Typography variant="h6" fontWeight={700} noWrap sx={{ flex: 1, display: { xs: "none", md: "block" } }}>
             {room ? `# ${room.name}` : "Chat"}
           </Typography>
-          {room && (
+          {room?.access === "owner" && room.requiresApproval && (
+            <Button
+              size="small"
+              variant={room.pendingRequests ? "contained" : "outlined"}
+              startIcon={
+                <Badge color="error" badgeContent={room.pendingRequests} max={99}>
+                  <PersonAddAlt fontSize="small" />
+                </Badge>
+              }
+              onClick={() => setRequestsOpen(true)}
+            >
+              Requests
+            </Button>
+          )}
+          {room && canChat && (
             <>
               <Tooltip title={chat.online.map((u) => u.name).join(", ") || "Nobody else here"}>
                 <AvatarGroup max={4} sx={{ "& .MuiAvatar-root": { width: 26, height: 26, fontSize: 11 } }}>
@@ -189,7 +248,9 @@ export default function ChatPage() {
           </Alert>
         )}
 
-        {chat.loading && chat.messages.length === 0 ? (
+        {room && !canChat ? (
+          <JoinPanel room={room} onJoin={() => requestToJoin(room.id)} onError={setToast} />
+        ) : chat.loading && chat.messages.length === 0 ? (
           <Box sx={{ flex: 1, display: "grid", placeItems: "center" }}>
             <CircularProgress />
           </Box>
@@ -197,7 +258,11 @@ export default function ChatPage() {
           <Box sx={{ flex: 1, display: "grid", placeItems: "center", textAlign: "center", p: 3 }}>
             <Box>
               <Typography variant="h6">Welcome to #{room.name}</Typography>
-              <Typography color="text.secondary">No messages yet. Say hello!</Typography>
+              <Typography color="text.secondary">
+                {room.access === "owner" && room.requiresApproval
+                  ? "Only people you approve can read and post here. Say hello!"
+                  : "No messages yet. Say hello!"}
+              </Typography>
             </Box>
           </Box>
         ) : (
@@ -211,17 +276,13 @@ export default function ChatPage() {
           />
         )}
 
-        <Typography variant="caption" color="text.secondary" sx={{ px: { xs: 2, sm: 3 }, height: 20, fontStyle: "italic" }}>
-          {typingText(chat.typingNames)}
-        </Typography>
-        {room && (
-          <Composer
-            key={room.id}
-            roomName={room.name}
-            onSend={chat.send}
-            onTyping={chat.notifyTyping}
-            onError={setToast}
-          />
+        {room && canChat && (
+          <>
+            <Typography variant="caption" color="text.secondary" sx={{ px: { xs: 2, sm: 3 }, height: 20, fontStyle: "italic" }}>
+              {typingText(chat.typingNames)}
+            </Typography>
+            <Composer key={room.id} roomName={room.name} onSend={chat.send} onTyping={chat.notifyTyping} onError={setToast} />
+          </>
         )}
       </Paper>
 
@@ -235,14 +296,159 @@ export default function ChatPage() {
         }}
       />
       <DisplayNameDialog open={nameOpen} current={me.name} onClose={() => setNameOpen(false)} onSaved={setToast} />
+      {room?.access === "owner" && (
+        <JoinRequestsDialog
+          room={room}
+          open={requestsOpen}
+          onClose={() => setRequestsOpen(false)}
+          onDecided={(message) => {
+            setToast(message);
+            void reload();
+          }}
+        />
+      )}
       <Snackbar
         open={toast !== null}
-        autoHideDuration={3500}
+        autoHideDuration={4000}
         onClose={() => setToast(null)}
         message={toast}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
       />
     </Box>
+  );
+}
+
+/** Shown instead of the messages in a room the user can't use yet. */
+function JoinPanel({ room, onJoin, onError }: { room: ChatRoom; onJoin: () => Promise<void>; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const join = async () => {
+    setBusy(true);
+    try {
+      await onJoin();
+    } catch (e) {
+      onError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Box sx={{ flex: 1, display: "grid", placeItems: "center", textAlign: "center", p: 3 }}>
+      <Box sx={{ maxWidth: 380 }}>
+        {room.access === "pending" ? (
+          <>
+            <HourglassEmpty sx={{ fontSize: 48, color: "text.secondary" }} />
+            <Typography variant="h6" sx={{ mt: 1 }}>
+              Request sent
+            </Typography>
+            <Typography color="text.secondary">
+              The owner of #{room.name} needs to approve it. This page updates by itself when they do.
+            </Typography>
+          </>
+        ) : (
+          <>
+            <LockOutlined sx={{ fontSize: 48, color: "text.secondary" }} />
+            <Typography variant="h6" sx={{ mt: 1 }}>
+              #{room.name} is members only
+            </Typography>
+            <Typography color="text.secondary" sx={{ mb: 2 }}>
+              {room.access === "declined"
+                ? "The owner declined your last request. You can ask again."
+                : "Ask to join. The owner approves each request before you can read or send messages."}
+            </Typography>
+            <Button variant="contained" startIcon={<PersonAddAlt />} onClick={() => void join()} disabled={busy}>
+              {room.access === "declined" ? "Ask again" : "Request to join"}
+            </Button>
+          </>
+        )}
+      </Box>
+    </Box>
+  );
+}
+
+/** Owner's list of pending join requests, with approve/decline. Refreshes as requests arrive. */
+function JoinRequestsDialog(props: {
+  room: ChatRoom;
+  open: boolean;
+  onClose: () => void;
+  onDecided: (message: string) => void;
+}) {
+  const { room, open } = props;
+  const [requests, setRequests] = useState<ChatJoinRequest[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busyUser, setBusyUser] = useState<string | null>(null);
+
+  // Load when opened, and again whenever the live pending count changes.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    chatApi
+      .joinRequests(room.id)
+      .then((r) => !cancelled && (setRequests(r), setError(null)))
+      .catch((e) => !cancelled && setError(errorText(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, room.id, room.pendingRequests]);
+
+  const decide = async (req: ChatJoinRequest, approve: boolean) => {
+    setBusyUser(req.userId);
+    try {
+      await (approve ? chatApi.approve(room.id, req.userId) : chatApi.decline(room.id, req.userId));
+      setRequests((prev) => prev?.filter((r) => r.userId !== req.userId) ?? null);
+      props.onDecided(approve ? `${req.name} can now chat in #${room.name}` : `Declined ${req.name}`);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusyUser(null);
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={props.onClose} fullWidth maxWidth="xs">
+      <DialogTitle>Join requests for #{room.name}</DialogTitle>
+      <DialogContent dividers>
+        {error && (
+          <Alert severity="error" sx={{ mb: 1 }}>
+            {error}
+          </Alert>
+        )}
+        {requests === null ? (
+          <CircularProgress size={24} />
+        ) : requests.length === 0 ? (
+          <Typography color="text.secondary">No requests waiting.</Typography>
+        ) : (
+          <List disablePadding>
+            {requests.map((r) => (
+              <ListItem
+                key={r.userId}
+                disableGutters
+                secondaryAction={
+                  <Box sx={{ display: "flex", gap: 1 }}>
+                    <Button size="small" onClick={() => void decide(r, false)} disabled={busyUser === r.userId}>
+                      Decline
+                    </Button>
+                    <Button size="small" variant="contained" onClick={() => void decide(r, true)} disabled={busyUser === r.userId}>
+                      Approve
+                    </Button>
+                  </Box>
+                }
+              >
+                <Avatar sx={{ width: 32, height: 32, fontSize: 13, mr: 1.5, bgcolor: colorFor(r.userId) }}>{initials(r.name)}</Avatar>
+                <ListItemText
+                  primary={r.name}
+                  secondary={new Date(r.requestedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                  sx={{ pr: 18 }}
+                />
+              </ListItem>
+            ))}
+          </List>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={props.onClose}>Close</Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -262,7 +468,7 @@ function NewRoomDialog(props: { open: boolean; onClose: () => void; onCreate: (n
       setName("");
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -282,7 +488,10 @@ function NewRoomDialog(props: { open: boolean; onClose: () => void; onCreate: (n
             value={name}
             onChange={(e) => setName(toSlug(e.target.value))}
             error={Boolean(error)}
-            helperText={error ?? "Lowercase letters, numbers and dashes. Everyone signed in can see it."}
+            helperText={
+              error ??
+              "Lowercase letters, numbers and dashes. Everyone sees the room and can ask to join; you approve who gets in."
+            }
             slotProps={{ input: { startAdornment: <Typography sx={{ mr: 0.5 }}>#</Typography> } }}
           />
         </DialogContent>
@@ -329,7 +538,7 @@ function DisplayNameDialog(props: {
       props.onSaved("Display name updated");
       props.onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -348,7 +557,7 @@ function DisplayNameDialog(props: {
             value={name}
             onChange={(e) => setName(e.target.value.slice(0, 40))}
             error={Boolean(error)}
-            helperText={error ?? "Applies to new messages. Earlier messages keep the old name."}
+            helperText={error ?? "Applies to new messages and join requests. Earlier messages keep the old name."}
           />
         </DialogContent>
         <DialogActions>
