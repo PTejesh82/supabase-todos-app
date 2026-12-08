@@ -32,7 +32,8 @@ npx supabase status           # shows the local publishable + secret keys
 cd server
 cp .env.example .env          # paste the two local keys into SUPABASE_PUBLISHABLE_KEY / SUPABASE_SECRET_KEY (tests only)
 npm install
-npx prisma migrate deploy     # create tables in schema "app"
+npx prisma migrate deploy     # part 1, schema: create tables in schema "app"
+npm run db:data               # part 2, data: #general room and room owners (safe to re-run)
 npm run db:seed               # load sample data (~1,500 orders)
 npm run dev
 
@@ -77,6 +78,30 @@ Stop everything with `npx supabase stop` (data is kept).
    The user has to sign in again to get a token with the new role.
 
 `GET /api/health` is public. Everything else requires a signed-in user.
+
+### Email confirmation with a code
+
+With **Confirm email** on, a new account must be confirmed before it can sign in. The email
+carries a **6-digit code**, not a link. Some mailboxes (work or school, security scanners) open
+every link in a new email to check it, which confirms the account without the owner doing
+anything. A scanner can't type a code.
+
+- **Sign up:** after `signUp`, the form switches to `EmailCodeStep`, which checks the code with
+  `supabase.auth.verifyOtp({ email, token, type: "email" })` and signs the user in.
+  **Send a new code** calls `supabase.auth.resend({ type: "signup", email })`.
+- **Sign in before confirming:** Supabase refuses with `email_not_confirmed`, and the form offers
+  **Enter code**.
+- **Email already registered:** Supabase creates nothing and sends no email. Depending on the
+  project it returns `user_already_exists` or a user with no identities. The form says so.
+- **Local:** confirmations are on in `supabase/config.jsonc`, with the template in
+  `supabase/templates/confirmation.html`. Emails arrive in Mailpit at http://127.0.0.1:56524.
+- **Cloud (dashboard, once):**
+  1. **Authentication → Sign In / Providers → Email:** **Confirm email** on.
+  2. **Authentication → Emails → Confirm signup:** replace the template body with the contents of
+     `supabase/templates/confirmation.html` (it uses `{{ .Token }}` and has no link), and set the
+     subject to "Your confirmation code".
+  3. Optional, back in **Sign In / Providers → Email:** check **Email OTP Length** (6) and
+     **Email OTP Expiration** (3600 seconds). The app accepts 6 to 10 digits.
 
 ### Phone (SMS code) sign-in
 
@@ -241,8 +266,11 @@ Membership is enforced in three places, so skipping the UI doesn't get anyone in
 
 The API connects as the table owner, so RLS doesn't affect it. The SQL checks that each Supabase
 object exists first, so the migrations also run in Prisma's plain-Postgres shadow database.
-When the membership migration runs, rooms that already exist become members only, with their
-creator as owner; #general stays open.
+The migrations change only the schema. Rows are filled in afterwards by `npm run db:data`
+([server/prisma/data/chat.ts](server/prisma/data/chat.ts), TypeScript with Prisma): it creates
+#general and keeps it open, and makes each existing room's creator its approved owner, named
+from Supabase Auth (admin API, needs `SUPABASE_SECRET_KEY`). It only changes rows that still
+need it, so it is safe to run again.
 
 Realtime checks channel access when a channel is joined. An approved member who is later removed
 from the table would keep their open channel until they reconnect, but the API and RLS cut them
@@ -263,6 +291,7 @@ started stack the first subscription can take a few seconds to start receiving c
 | `npm test` | Integration tests (needs the local stack + seeded DB; creates and deletes a temp user) |
 | `npm run db:migrate` | Create + apply a migration after editing `prisma/schema.prisma` |
 | `npm run db:deploy` | Apply existing migrations (production) |
+| `npm run db:data` | Data step after the migrations: #general and room owners (safe to re-run) |
 | `npm run db:seed` | Reset and reload sample data |
 | `npm run db:studio` | Browse the DB in Prisma Studio |
 
@@ -303,10 +332,13 @@ does **not** expose them. The only way in is through this API, which requires a 
 1. **Database (once):** Supabase Dashboard → **Connect** → **ORMs** → **Prisma**. Copy the two URLs and
    add `schema=app` to both. Put them in `server/.env.production` (gitignored), then from `server/`:
    ```bash
-   npx dotenv -e .env.production -- npx prisma migrate deploy
+   npx dotenv -e .env.production -- npx prisma migrate deploy   # part 1: schema
+   npx dotenv -e .env.production -- npm run db:data            # part 2: data
    npx dotenv -e .env.production -- npm run db:seed
    ```
-   Migrations are not run during the Vercel build, so run `migrate deploy` this way after every schema change.
+   Migrations are not run during the Vercel build, so run `migrate deploy` and then `db:data` this
+   way after every schema change. `db:data` needs `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in
+   `.env.production` only when it has to look up a room owner's name.
    If the database already has the sales data (for example it's shared with project-2), run only
    `migrate deploy`: the seed deletes and reloads products and orders.
 2. **Create the Vercel project:** vercel.com → **Add New… → Project** → import this Git repository.

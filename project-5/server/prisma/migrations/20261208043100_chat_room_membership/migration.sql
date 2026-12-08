@@ -26,15 +26,9 @@ CREATE INDEX "chat_room_members_user_id_idx" ON "chat_room_members"("user_id");
 -- AddForeignKey
 ALTER TABLE "chat_room_members" ADD CONSTRAINT "chat_room_members_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "chat_rooms"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-
--- #general stays open to everyone signed in; every other room needs the owner's approval.
-UPDATE "chat_rooms" SET "requires_approval" = false WHERE "name" = 'general';
-
--- Existing rooms: their creator becomes the owner (approved). The name is refined below.
-INSERT INTO "chat_room_members" ("room_id", "user_id", "role", "status", "member_name", "updated_at")
-SELECT "id", "created_by", 'OWNER', 'APPROVED', 'Owner', CURRENT_TIMESTAMP
-FROM "chat_rooms" WHERE "created_by" IS NOT NULL
-ON CONFLICT DO NOTHING;
+-- Schema only. The data changes are in the data step (prisma/data/chat.ts, `npm run db:data`),
+-- which runs after `prisma migrate deploy`: #general is set to open (no approval), and every
+-- existing room's creator is added as its approved owner, named from Supabase Auth.
 
 ALTER TABLE "chat_room_members" ENABLE ROW LEVEL SECURITY;
 
@@ -50,14 +44,6 @@ DO $$
 DECLARE
   s text := current_schema();
 BEGIN
-  IF to_regclass('auth.users') IS NOT NULL THEN
-    EXECUTE format($f$
-      UPDATE %1$I.chat_room_members m
-      SET member_name = COALESCE(NULLIF(u.raw_user_meta_data->>'display_name', ''), split_part(u.email, '@', 1), 'Owner')
-      FROM auth.users u WHERE u.id = m.user_id AND m.member_name = 'Owner'
-    $f$, s);
-  END IF;
-
   IF to_regprocedure('auth.uid()') IS NULL THEN
     RETURN;
   END IF;

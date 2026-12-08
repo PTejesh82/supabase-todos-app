@@ -29,9 +29,8 @@ CREATE INDEX "chat_messages_room_id_id_idx" ON "chat_messages"("room_id", "id");
 -- AddForeignKey
 ALTER TABLE "chat_messages" ADD CONSTRAINT "chat_messages_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "chat_rooms"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-
--- Default room
-INSERT INTO "chat_rooms" ("name") VALUES ('general');
+-- Schema only. The default #general room is data: it's created by the data step
+-- (prisma/data/chat.ts, `npm run db:data`), which runs after `prisma migrate deploy`.
 
 -- ---------------------------------------------------------------------------------------------
 -- Supabase Realtime (hand-written; Prisma does not model publications, RLS or grants)

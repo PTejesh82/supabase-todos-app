@@ -13,6 +13,7 @@
     "test": "npm run tsoa && vitest run",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
+    "db:data": "tsx prisma/data/chat.ts",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate"

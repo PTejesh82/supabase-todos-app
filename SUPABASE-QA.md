@@ -519,3 +519,452 @@ const uploadImage = async (file: File): Promise<string | null> => {
 | Upload | `supabase.storage.from("bucket").upload(path, file)` |
 | File URL | `supabase.storage.from("bucket").getPublicUrl(path)` |
 | Delete file | `supabase.storage.from("bucket").remove([path])` |
+
+---
+
+## 5. Authentication with `supabase-js` (from project-4 and project-5)
+
+Every auth call returns `{ data, error }`, the same as the database calls, so always check `error`. After sign-in, every `supabase.from(...)` call runs as that user, and RLS sees them through `auth.uid()`.
+
+### 5.1 Sign up and sign in (project-4)
+
+From `Auth.tsx`:
+```ts
+if (isSignup) {
+  const { error } = await supabase.auth.signUp({ email, password })
+  if (error) { console.log("sign up error", error); return; }
+} else {
+  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  if (error) { console.log("sign in error", error); return; }
+}
+```
+
+- By default, `signUp` sends a confirmation email, and the user can't sign in until they confirm. You can turn this off for testing under **Authentication → Sign In / Providers → Email**.
+- New accounts appear in **Authentication → Users** (the `auth.users` table).
+
+### 5.2 Keep track of the session (project-4)
+
+From `App.tsx`: read the current session once, then listen for changes (sign in, sign out, token refresh):
+```ts
+useEffect(() => {
+  supabase.auth.getSession().then(({ data }) => setSession(data.session))
+
+  const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+    setSession(session)
+  });
+  return () => authListener.subscription.unsubscribe();
+}, [])
+
+const logout = async () => {
+  const { error } = await supabase.auth.signOut()
+  if (!error) setSession(null)
+}
+```
+
+- Show the task manager when `session` exists, and the login form when it doesn't.
+- `session.user.id` is the same value as `auth.uid()` in your RLS policies.
+- supabase-js stores the session in the browser and refreshes the token for you.
+
+### 5.3 Sign up with a confirm-email redirect (project-5)
+
+From `LoginPage.tsx`:
+```ts
+const { data, error } = await supabase.auth.signUp({
+  email,
+  password,
+  options: { emailRedirectTo: window.location.origin },
+});
+if (error) throw error;
+if (!data.session) {
+  // Email confirmation is on for this project
+  setInfo("Account created. Check your email for a confirmation link, then sign in.");
+  setMode("signin");
+}
+```
+
+- `emailRedirectTo` sends the confirm link back to the site the user signed up on (localhost or the Vercel URL). That URL must be listed under **Authentication → URL Configuration**.
+- With confirm email on, `data.session` is `null` until the user clicks the link, so the page switches back to Sign in.
+- The built-in email sender allows about 2 emails an hour and only delivers to your organization's members. Use custom SMTP for real users.
+
+### 5.4 Send the token to your own API (project-5)
+
+From `api.ts`: every call to the Express API on Vercel carries the user's JWT.
+```ts
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // getSession() returns the current token, refreshing it first if it has expired.
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+
+  const res = await fetch(`${BASE}/api${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init?.headers,
+    },
+  });
+  if (res.status === 401) {
+    // Session is no longer valid on the server: drop it so the login page shows.
+    await supabase.auth.signOut();
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+  ...
+}
+```
+
+- supabase-js adds the token to its own requests, but your own server needs it in the `Authorization` header.
+- The server checks the token and reads the user's ID from it before running any query.
+
+### 5.5 Sign in with a phone number (project-5)
+
+From `PhoneLogin.tsx`: step 1 sends a code by SMS, step 2 checks it. The same flow creates the account if the number is new.
+```ts
+// "+91 98765 ..." → "+9198765...": Supabase needs the E.164 format
+function toE164(input: string): string {
+  const digits = input.replace(/[^\d]/g, "");
+  return digits ? `+${digits}` : "";
+}
+
+// Step 1: send the code
+const { error } = await supabase.auth.signInWithOtp({ phone: e164 });
+
+// Step 2: check the code the user typed
+const { error } = await supabase.auth.verifyOtp({ phone: e164, token: code.trim(), type: "sms" });
+// AuthProvider picks up the new session and the dashboard renders.
+```
+
+This needs the **Phone** provider turned on, with an SMS provider such as Twilio connected, in **Authentication → Sign In / Providers**.
+
+### 5.6 Sign out (project-5)
+
+From `AuthProvider.tsx`:
+```ts
+signOut: async () => {
+  // Revoke the session on the server; if that call fails (e.g. offline), still clear it
+  // locally so the user is never left looking signed in.
+  const { error } = await supabase.auth.signOut();
+  if (error) await supabase.auth.signOut({ scope: "local" });
+},
+```
+
+`scope: "local"` only clears the session stored in this browser, with no server call.
+
+### 5.7 Change the user's display name (project-5)
+
+From `ChatPage.tsx`: the chat name is saved in `user_metadata`.
+```ts
+// Stored in user_metadata. Refresh so the API's next token carries the new name.
+const { error: updateError } = await supabase.auth.updateUser({ data: { display_name: trimmed } });
+if (updateError) throw updateError;
+const { error: refreshError } = await supabase.auth.refreshSession();
+if (refreshError) throw refreshError;
+```
+
+- The API reads the name from the JWT, and the old token still has the old name. `refreshSession()` gets a new token straight away.
+- Users can change `user_metadata` themselves, so never use it for roles or permissions.
+
+### 5.8 Passkeys (project-5)
+
+Sign in, from `LoginPage.tsx`:
+```ts
+const { error } = await supabase.auth.signInWithPasskey();
+if (error) throw error;
+```
+
+Add, list and remove, from `PasskeysDialog.tsx` (the key icon, for a signed-in user):
+```ts
+// Opens the browser / OS prompt (Face ID, Touch ID, Windows Hello, security key...)
+const { data, error } = await supabase.auth.registerPasskey();
+if (error) throw error;
+if (!data) throw new Error("Supabase didn't confirm the new passkey. Please try again.");
+
+const { data: passkeys } = await supabase.auth.passkey.list();
+
+await supabase.auth.passkey.delete({ passkeyId: pk.id });
+```
+
+- Turn on **Passkeys** in **Authentication → Sign In / Providers** and set the **RP ID** to the exact host, e.g. `supabase-todos-app-project-5.vercel.app`.
+- If the prompt is closed or the device can't create one, the browser throws `NotAllowedError`. Project-5 shows that to the user. On Windows it usually means Windows Hello isn't set up, while the same flow worked on mobile.
+
+### 5.9 Multi-factor authentication with an authenticator app (project-5)
+
+Set it up, from `MfaDialog.tsx` (the shield icon):
+```ts
+const { data, error } = await supabase.auth.mfa.enroll({
+  factorType: "totp",
+  friendlyName: `Authenticator app ${new Date().toLocaleString()}`,
+});
+// show data.totp.qr_code as an <img> and data.totp.secret as text,
+// then confirm the first code from Microsoft Authenticator:
+await supabase.auth.mfa.challengeAndVerify({ factorId: data.id, code });
+
+// List and remove
+const { data: factors } = await supabase.auth.mfa.listFactors();   // factors.totp
+await supabase.auth.mfa.unenroll({ factorId: f.id });
+```
+
+Sign in on the **MFA tab**, from `MfaLogin.tsx`. It uses a separate in-memory client, so the app gets no session until the code is right:
+```ts
+const temp = createIsolatedAuthClient();   // persistSession: false
+
+await temp.auth.signInWithPassword({ email, password });
+const { data: factors } = await temp.auth.mfa.listFactors();
+const totp = factors.totp[0];
+
+const { data: verified } = await temp.auth.mfa.challengeAndVerify({
+  factorId: totp.id,
+  code: code.trim(),
+});
+
+// Code accepted: hand the aal2 session to the app
+await supabase.auth.setSession({
+  access_token: verified.access_token,
+  refresh_token: verified.refresh_token,
+});
+
+// On a wrong password or code: drop the half-finished session
+await temp.auth.signOut({ scope: "local" });
+```
+
+- A verified code upgrades the session from **aal1** (password only) to **aal2** (password plus code).
+- Removing a verified authenticator needs an aal2 session. Signed in with a password only, Supabase refuses with "AAL2 required", so sign in on the MFA tab first.
+
+### Auth quick reference
+
+| Action | Code | Used in |
+|---|---|---|
+| Sign up | `supabase.auth.signUp({ email, password })` | project-4, project-5 |
+| Sign in (password) | `supabase.auth.signInWithPassword({ email, password })` | project-4, project-5 |
+| Current session | `supabase.auth.getSession()` | project-4, project-5 |
+| Listen for changes | `supabase.auth.onAuthStateChange((event, session) => ...)` | project-4, project-5 |
+| Sign out | `supabase.auth.signOut()` | project-4, project-5 |
+| Phone code | `signInWithOtp({ phone })`, then `verifyOtp({ phone, token, type: "sms" })` | project-5 |
+| Update user metadata | `updateUser({ data })`, then `refreshSession()` | project-5 |
+| Passkey | `signInWithPasskey()`, `registerPasskey()`, `passkey.list()`, `passkey.delete()` | project-5 |
+| MFA | `mfa.enroll()`, `mfa.challengeAndVerify()`, `mfa.listFactors()`, `mfa.unenroll()` | project-5 |
+| Hand over a session | `supabase.auth.setSession({ access_token, refresh_token })` | project-5 |
+
+---
+
+## 6. Database migrations (project-5)
+
+project-4 has no migrations: its `tasks` table, bucket and policies were made in the dashboard. project-5 manages its database with **Prisma migrations** in `server/prisma/migrations`. Each migration is a folder with one `migration.sql`, and Prisma records which ones have run in the `_prisma_migrations` table.
+
+- The tables live in the `app` schema (`?schema=app` in the connection URL), which Supabase's Data API does not expose. The browser never queries them directly; the Express API does, through Prisma.
+- Prisma writes the `CREATE TABLE` part from `schema.prisma`. RLS, grants, Realtime and the access functions are SQL added by hand at the bottom of the same file, because Prisma doesn't model them.
+
+### 6.1 Commands
+
+| Command (in `server/`) | What it does | When |
+|---|---|---|
+| `npm run db:migrate` (`prisma migrate dev`) | Creates a new migration from your `schema.prisma` changes and applies it | Local, after editing the schema |
+| `npm run db:deploy` (`prisma migrate deploy`) | Applies migrations that haven't run yet. Never creates new ones. | Production |
+| `npx dotenv -e .env.production -- npx prisma migrate deploy` | The same, against the cloud Supabase database | After every schema change: the Vercel build doesn't run migrations |
+| `npm run db:data` (`tsx prisma/data/chat.ts`) | Part 2: fills in the rows the chat needs (see 6.6) | Right after `migrate deploy`, locally and in production |
+| `npm run db:seed` | Loads sample products and orders | Local / first setup |
+
+Migrations use `DIRECT_URL` (session pooler, port **5432**). The running app uses `DATABASE_URL` (transaction pooler, port **6543**, `pgbouncer=true`).
+
+### 6.2 The three migrations
+
+| Migration | What it adds |
+|---|---|
+| `20261201044841_init` | Dashboard tables `Category`, `Product`, `Order`, enums `Region` and `OrderStatus`, indexes and foreign keys. Plain Prisma output. |
+| `20261208040000_chat` | `chat_rooms`, `chat_messages`, RLS, grants, the Realtime publication and private-channel policies. |
+| `20261208043100_chat_room_membership` | `chat_room_members` (owner / member, pending / approved / declined), `requires_approval` on rooms, three access functions, and stricter policies that only let approved members read a room. |
+
+### 6.3 Chat tables, RLS and Realtime (`20261208040000_chat`)
+
+The tables, as Prisma generated them:
+```sql
+CREATE TABLE "chat_rooms" (
+    "id" SERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "created_by" UUID,
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "chat_rooms_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE "chat_messages" (
+    "id" SERIAL NOT NULL,
+    "room_id" INTEGER NOT NULL,
+    "user_id" UUID NOT NULL,
+    "author_name" TEXT NOT NULL,
+    "body" TEXT NOT NULL,
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "chat_messages_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX "chat_rooms_name_key" ON "chat_rooms"("name");
+CREATE INDEX "chat_messages_room_id_id_idx" ON "chat_messages"("room_id", "id");
+ALTER TABLE "chat_messages" ADD CONSTRAINT "chat_messages_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "chat_rooms"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Schema only. The default #general room is data: it's created by the data step
+-- (prisma/data/chat.ts, `npm run db:data`), which runs after `prisma migrate deploy`.
+```
+
+The hand-written part:
+```sql
+ALTER TABLE "chat_rooms" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "chat_messages" ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA %I TO authenticated', current_schema());
+    GRANT SELECT ON "chat_rooms", "chat_messages" TO authenticated;
+    CREATE POLICY "chat_rooms: signed-in users can read" ON "chat_rooms"
+      FOR SELECT TO authenticated USING (true);
+    CREATE POLICY "chat_messages: signed-in users can read" ON "chat_messages"
+      FOR SELECT TO authenticated USING (true);
+  END IF;
+
+  -- Stream inserts/deletes of these tables to Realtime subscribers.
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE %I.chat_rooms, %I.chat_messages',
+                   current_schema(), current_schema());
+  END IF;
+
+  -- Private Realtime channels ("chat:..." topics) for presence and typing indicators:
+  -- only signed-in users may join, listen and send.
+  IF to_regclass('realtime.messages') IS NOT NULL THEN
+    CREATE POLICY "chat channels: signed-in users can receive" ON realtime.messages
+      FOR SELECT TO authenticated USING (realtime.topic() LIKE 'chat:%');
+    CREATE POLICY "chat channels: signed-in users can send" ON realtime.messages
+      FOR INSERT TO authenticated WITH CHECK (realtime.topic() LIKE 'chat:%');
+  END IF;
+END
+$$;
+```
+
+- **Why RLS if the browser never queries the tables?** The API (Prisma, connecting as the table owner) does every write and bypasses RLS. But Realtime's `postgres_changes` sends new rows to browsers, and it checks RLS with each user's JWT. So `authenticated` needs `SELECT` plus a policy.
+- `ALTER PUBLICATION supabase_realtime ADD TABLE` is the SQL form of "Enable Realtime" on a table.
+- Policies on `realtime.messages` control who may join a **private channel** (presence and typing). `realtime.topic()` is the channel name.
+- The 6.4 migration replaces the `chat_messages` and channel policies with stricter ones.
+
+### 6.4 Members-only rooms (`20261208043100_chat_room_membership`)
+
+```sql
+CREATE TYPE "ChatMemberRole" AS ENUM ('OWNER', 'MEMBER');
+CREATE TYPE "ChatMemberStatus" AS ENUM ('PENDING', 'APPROVED', 'DECLINED');
+
+ALTER TABLE "chat_rooms" ADD COLUMN     "requires_approval" BOOLEAN NOT NULL DEFAULT true;
+
+CREATE TABLE "chat_room_members" (
+    "room_id" INTEGER NOT NULL,
+    "user_id" UUID NOT NULL,
+    "role" "ChatMemberRole" NOT NULL DEFAULT 'MEMBER',
+    "status" "ChatMemberStatus" NOT NULL DEFAULT 'PENDING',
+    "member_name" TEXT NOT NULL,
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT "chat_room_members_pkey" PRIMARY KEY ("room_id","user_id")
+);
+
+-- Schema only. The data changes are in the data step (prisma/data/chat.ts, `npm run db:data`),
+-- which runs after `prisma migrate deploy`: #general is set to open (no approval), and every
+-- existing room's creator is added as its approved owner, named from Supabase Auth.
+
+ALTER TABLE "chat_room_members" ENABLE ROW LEVEL SECURITY;
+```
+
+The access check, as a function the policies call. In the file it is wrapped in `EXECUTE format(...)`, and `%1$I` is replaced with the schema name (`app`):
+```sql
+-- May the current user read and post in this room?
+CREATE FUNCTION %1$I.chat_can_use_room(p_room_id integer) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $body$
+  SELECT EXISTS (
+    SELECT 1 FROM %1$I.chat_rooms r
+    WHERE r.id = p_room_id
+      AND (NOT r.requires_approval OR EXISTS (
+        SELECT 1 FROM %1$I.chat_room_members m
+        WHERE m.room_id = r.id AND m.user_id = auth.uid() AND m.status = 'APPROVED'))
+  )
+$body$
+```
+
+The same file adds `chat_is_room_owner(room_id)` and `chat_can_use_topic(topic)` (`chat:rooms` is open to everyone signed in, and `chat:room:<id>` only to people who may use that room). Then it swaps the policies:
+```sql
+-- Messages: only delivered to people who may use the room (was: everyone signed in).
+DROP POLICY IF EXISTS "chat_messages: signed-in users can read" ON chat_messages;
+CREATE POLICY "chat_messages: room members can read" ON %1$I.chat_messages
+  FOR SELECT TO authenticated USING (%1$I.chat_can_use_room(room_id));
+
+-- Memberships: you see your own rows; owners see every row of their rooms (join requests).
+GRANT SELECT ON chat_room_members TO authenticated;
+CREATE POLICY "chat_room_members: own rows and owned rooms" ON %1$I.chat_room_members
+  FOR SELECT TO authenticated USING (user_id = auth.uid() OR %1$I.chat_is_room_owner(room_id));
+
+-- Private channels: replace "any chat:* topic" with per-room checks.
+DROP POLICY IF EXISTS "chat channels: signed-in users can receive" ON realtime.messages;
+DROP POLICY IF EXISTS "chat channels: signed-in users can send" ON realtime.messages;
+CREATE POLICY "chat channels: room members can receive" ON realtime.messages
+  FOR SELECT TO authenticated USING (%1$I.chat_can_use_topic(realtime.topic()));
+CREATE POLICY "chat channels: room members can send" ON realtime.messages
+  FOR INSERT TO authenticated WITH CHECK (%1$I.chat_can_use_topic(realtime.topic()));
+```
+
+- **Where auth meets the database:** `auth.uid()` is the user ID from the JWT that section 5 signs in. The policies use it to decide which rooms' messages each user receives.
+- `SECURITY DEFINER` lets the policy read `chat_room_members` without giving browsers access to the whole table, and stops the policies recursing into each other. `SET search_path = ''` forces fully qualified names, which the Security Advisor checks for.
+- The same rule is enforced three times: in the API (403 without access), in RLS (live messages), and in the channel policies (presence and typing).
+
+### 6.5 Why the hand-written SQL is inside `DO $$ ... IF EXISTS` blocks
+
+`prisma migrate dev` replays every migration in a temporary plain-Postgres **shadow database**, which has no `authenticated` role, `auth` schema or `realtime` schema. Each Supabase-only step checks first (`pg_roles`, `pg_publication`, `to_regclass('realtime.messages')`, `to_regprocedure('auth.uid()')`) and is skipped there, so the same file runs in both places.
+
+### 6.6 Part 2: the data step in TypeScript (`prisma/data/chat.ts`)
+
+The migrations change only the **schema**. The rows the chat needs are filled in by a TypeScript script that runs right after them:
+
+```
+1. npx prisma migrate deploy   → tables, RLS, Realtime        (SQL)
+2. npm run db:data             → #general room, room owners    (TypeScript)
+```
+
+Production: `npx dotenv -e .env.production -- npm run db:data`, after `migrate deploy`.
+
+The two jobs in the script:
+```ts
+/** 1. #general exists and is open to everyone signed in. */
+async function generalRoom() {
+  const general = await prisma.chatRoom.findUnique({ where: { name: "general" } });
+  if (!general) {
+    await prisma.chatRoom.create({ data: { name: "general", requiresApproval: false } });
+  } else if (general.requiresApproval) {
+    await prisma.chatRoom.update({ where: { id: general.id }, data: { requiresApproval: false } });
+  }
+}
+
+/** 2. Each room's creator is its approved owner. */
+async function roomOwners() {
+  const rooms = await prisma.chatRoom.findMany({
+    where: { createdBy: { not: null } },
+    select: { id: true, name: true, createdBy: true, members: { select: { userId: true } } },
+  });
+  for (const room of rooms) {
+    const creator = room.createdBy!;
+    if (room.members.some((m) => m.userId === creator)) continue;
+    await prisma.chatRoomMember.create({
+      data: { roomId: room.id, userId: creator, role: "OWNER", status: "APPROVED", memberName: await ownerName(creator) },
+    });
+  }
+}
+```
+
+The owner's name comes from **Supabase Auth**, through the admin API (secret key, server-side only):
+```ts
+const admin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+const { data } = await admin.auth.admin.getUserById(userId);
+// displayName() from src/auth.ts: display_name, else the part of the email before "@"
+```
+
+- **Prisma for the tables, supabase-js for Supabase Auth.** The tables are in the `app` schema, which supabase-js `.from()` can't reach.
+- **Safe to run again.** Prisma tracks which migrations have run, but nothing tracks the script, so it only changes rows that still need it. A second run prints "already set up".
+- **Order matters.** The app needs #general to exist and be open, so run `db:data` straight after `migrate deploy`, before people use the new version.
+- These migrations had already run on the local and cloud databases when they were split, and both already had this data, so `db:data` changes nothing there. It matters for a new, empty database.
